@@ -5,6 +5,12 @@ import DottedMap from "dotted-map";
 import Image from "next/image";
 import { useTheme } from "next-themes";
 
+/**
+ * @typedef {{ lat: number, lng: number }} MapCoordinate
+ * @typedef {{ start: MapCoordinate, end: MapCoordinate }} MapConnection
+ */
+
+/** @param {{ dots?: MapConnection[], lineColor?: string }} props */
 export default function WorldMap({
   dots = [],
   lineColor = "#0ea5e9"
