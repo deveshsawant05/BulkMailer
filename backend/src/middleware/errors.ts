@@ -1,0 +1,69 @@
+import type { ErrorRequestHandler, RequestHandler } from "express";
+import express from "express";
+import type { Logger } from "pino";
+
+const apiErrors = {
+  VALIDATION_ERROR: { status: 400, message: "Invalid request." },
+  UNAUTHENTICATED: { status: 401, message: "Valid user credentials are required." },
+  NOT_FOUND: { status: 404, message: "Resource not found." },
+  PAYLOAD_TOO_LARGE: { status: 413, message: "Request body is too large." },
+  UNSUPPORTED_MEDIA_TYPE: { status: 415, message: "Unsupported request body encoding." },
+  INTERNAL_ERROR: { status: 500, message: "Unexpected server error." },
+  DEPENDENCY_UNAVAILABLE: {
+    status: 503,
+    message: "A required service is temporarily unavailable.",
+  },
+} as const;
+
+type ErrorCode = keyof typeof apiErrors;
+
+export class ApiError extends Error {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode) {
+    super(apiErrors[code].message);
+    this.code = code;
+  }
+}
+
+// Mount only on routes with a JSON request contract.
+export const parseJsonBody = express.json({ limit: "16kb", strict: true, inflate: false });
+
+export const notFound: RequestHandler = (_request, _response, next) =>
+  next(new ApiError("NOT_FOUND"));
+
+function getErrorCode(error: unknown): ErrorCode {
+  if (error instanceof ApiError) return error.code;
+  if (error && typeof error === "object" && "type" in error) {
+    switch (error.type) {
+      case "entity.parse.failed":
+      case "request.aborted":
+      case "request.size.invalid":
+        return "VALIDATION_ERROR";
+      case "entity.too.large":
+        return "PAYLOAD_TOO_LARGE";
+      case "charset.unsupported":
+      case "encoding.unsupported":
+        return "UNSUPPORTED_MEDIA_TYPE";
+    }
+  }
+
+  return "INTERNAL_ERROR";
+}
+
+export function handleErrors(logger: Logger): ErrorRequestHandler {
+  return (error: unknown, _request, response, _next) => {
+    const code = getErrorCode(error);
+    const { status, message } = apiErrors[code];
+    const requestId = response.getHeader("X-Request-Id");
+    if (status >= 500) logger.error({ event: "request_failed", requestId, code });
+    if (response.headersSent) {
+      response.destroy();
+      return;
+    }
+
+    if (status === 401) response.setHeader("WWW-Authenticate", 'Bearer realm="bulkmailer"');
+    response.setHeader("Cache-Control", "no-store");
+    response.status(status).json({ error: { code, message }, requestId });
+  };
+}

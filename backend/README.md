@@ -1,0 +1,11 @@
+# BulkMailer backend
+
+From `backend/`, use Node.js 24.15.0 and run `npm ci`. Copy [.env.example](.env.example) to an ignored `.env` file or set the same variables in the process environment. Provide an approved Supabase project origin and its publishable or legacy `anon` key. The HTTP listener defaults to `127.0.0.1:4000`. Explicit `HOST=0.0.0.0` allows container binding. Set a valid `PORT` from 1 to 65535. Supabase origins use HTTPS or literal loopback HTTP. Submit only the origin, without a path, credentials, query, or fragment.
+
+- `npm run dev` runs TypeScript in Node watch mode.
+- `npm run build` emits `dist/` without runtime configuration. `npm start` runs the compiled service.
+- `npm run lint`, `npm run typecheck`, `npm run format:check`, and `npm test` verify the backend. `npm run format` applies the formatter. Tests use loopback fixtures and synthetic credentials.
+
+`GET /health` returns `{"data":{"status":"ok"}}` for process liveness. `GET /api/v1/me` requires a verified Supabase user access token and returns `{"data":{"id":"<uuid>"}}`. Requests use server-generated IDs. See the [OpenAPI contract](openapi.yaml) and [architecture](../docs/ARCHITECTURE.md).
+
+The listener applies request and header deadlines and drains connections on supported termination signals. Authentication calls the configured Supabase Auth project on every protected request with a two-second deadline. The service uses no production identity stub. Review [security requirements](../docs/SECURITY.md) before exposing the listener outside local development.
