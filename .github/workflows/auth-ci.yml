@@ -1,0 +1,45 @@
+name: Authentication lifecycle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/src/app/auth/**'
+      - 'frontend/src/lib/auth/**'
+      - 'frontend/src/lib/supabase/**'
+      - 'frontend/src/lib/config/public*'
+      - 'frontend/src/app/actions/**'
+      - 'frontend/src/components/nav-user.jsx'
+      - 'frontend/src/hooks/check-session.ts'
+      - 'frontend/src/proxy.ts'
+      - 'frontend/tests/auth/**'
+      - 'frontend/tests/fixtures/**'
+      - 'frontend/next.config.mjs'
+      - 'frontend/package*.json'
+      - 'supabase/**'
+      - '.gitignore'
+      - '.github/workflows/auth-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-auth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm exec --offline -- playwright install --with-deps chromium
+      - run: npm run test:auth
