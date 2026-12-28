@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
 import { createClient } from "@/lib/supabase/server";
+import { getGmailConfig } from "@/lib/config/gmail";
 import { encrypt } from "@/lib/gmail/token-encryption";
 
 export async function GET(request: Request) {
@@ -16,12 +17,8 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL("/settings?error=no_code", request.url));
   }
 
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirectUri =
-    process.env.GOOGLE_REDIRECT_URI || "http://localhost:3000/api/auth/gmail/callback";
-
-  if (!clientId || !clientSecret) {
+  const config = getGmailConfig();
+  if ("error" in config) {
     return NextResponse.redirect(new URL("/settings?error=missing_credentials", request.url));
   }
 
@@ -36,7 +33,11 @@ export async function GET(request: Request) {
       return NextResponse.redirect(new URL("/auth/login?redirect=/settings", request.url));
     }
 
-    const oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri);
+    const oauth2Client = new google.auth.OAuth2(
+      config.clientId,
+      config.clientSecret,
+      config.redirectUri,
+    );
     const { tokens } = await oauth2Client.getToken(code);
 
     oauth2Client.setCredentials(tokens);
@@ -55,8 +56,8 @@ export async function GET(request: Request) {
     }
 
     // Encrypt tokens
-    const encryptedAccessToken = encrypt(tokens.access_token || "");
-    const encryptedRefreshToken = encrypt(tokens.refresh_token || "");
+    const encryptedAccessToken = encrypt(tokens.access_token || "", config.encryptionKey);
+    const encryptedRefreshToken = encrypt(tokens.refresh_token || "", config.encryptionKey);
 
     if (!encryptedAccessToken || !encryptedRefreshToken) {
       throw new Error("Failed to encrypt tokens.");
