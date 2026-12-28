@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { login, signInWithGoogle } from "./actions";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
-import { createClient } from "@/utils/supabase/client";
+import { createClient } from "@/lib/supabase/client";
 import { PrimaryLoader, ButtonLoader } from "@/components/global/loader";
 
 
@@ -143,7 +143,7 @@ const handleSubmit = async (e) => {
                     <Label htmlFor="password">Password</Label>
                     <Link
                       href="/auth/forgot-password"
-                      className="ml-auto text-muted-foreground text-xs underline-offset-4 hover:underline hover:text-[--primary]"
+                      className="ml-auto text-muted-foreground text-xs underline-offset-4 hover:underline hover:text-[var(--primary)]"
                     >
                       Forgot your password?
                     </Link>
@@ -158,7 +158,7 @@ const handleSubmit = async (e) => {
                 </div>
                 <Button
                   type="submit"
-                  className="w-full bg-black text-white hover:bg-[--primary] animation duration-500"
+                  className="w-full bg-black text-white hover:bg-[var(--primary)] animation duration-500"
                 >
                   {loginLoading ? <div className="flex no-wrap">Logging In<ButtonLoader /></div> : "Login"}
                 </Button>
@@ -167,7 +167,7 @@ const handleSubmit = async (e) => {
                 Don&apos;t have an account?{" "}
                 <Link
                   href="/auth/signup"
-                  className="underline underline-offset-4 hover:text-[--primary] duration-500 animation"
+                  className="underline underline-offset-4 hover:text-[var(--primary)] duration-500 animation"
                 >
                   Sign up
                 </Link>
@@ -178,11 +178,11 @@ const handleSubmit = async (e) => {
       </Card>
       <div className="text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 ">
         By clicking continue, you agree to our{" "}
-        <Link className="hover:text-[--primary] animation duration-300" href="#">
+        <Link className="hover:text-[var(--primary)] animation duration-300" href="#">
           Terms of Service
         </Link>{" "}
         and{" "}
-        <Link className="hover:text-[--primary] animation duration-300" href="#">
+        <Link className="hover:text-[var(--primary)] animation duration-300" href="#">
           Privacy Policy
         </Link>
         .

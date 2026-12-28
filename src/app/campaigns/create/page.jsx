@@ -10,7 +10,6 @@ import {
   Mail,
   Users,
   Sparkles,
-  Send,
   Plug
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,8 +18,8 @@ import { Label } from "@/components/ui/label";
 import Sidebar from "@/components/global/sidebar";
 import useCheckSession from "@/hooks/check-session";
 import LoadingPage from "@/components/global/loading-page";
-import { createCampaign, getGmailConnections, startCampaign } from "@/app/actions/campaigns";
-import { createClient } from "@/utils/supabase/client";
+import { createCampaign, getGmailConnections } from "@/app/actions/campaigns";
+import { createClient } from "@/lib/supabase/client";
 
 export default function CreateCampaignPage() {
   const router = useRouter();
@@ -40,10 +39,10 @@ export default function CreateCampaignPage() {
   const [bodyTemplate, setBodyTemplate] = useState("");
   const [recipients, setRecipients] = useState("");
 
-  const recipientCount = recipients
+  const recipientCount = new Set(recipients
     .split(",")
     .map((e) => e.trim())
-    .filter((e) => e.length > 0).length;
+    .filter(Boolean)).size;
 
   useEffect(() => {
     if (!user) return;
@@ -90,7 +89,7 @@ export default function CreateCampaignPage() {
     }
   };
 
-  const handleSave = async (status) => {
+  const handleSave = async () => {
     setError("");
     if (!name.trim()) {
       setError("Campaign name is required.");
@@ -118,22 +117,12 @@ export default function CreateCampaignPage() {
         gmail_connection_id: gmailConnectionId,
         subject_template: subjectLine,
         body_template: bodyTemplate,
-        status: "DRAFT", // always create as DRAFT initially
         recipients,
       });
 
       if (!result.success) {
         setError(result.error);
       } else {
-        if (status === "QUEUED") {
-          // Now start it properly which enqueues the jobs
-          const startResult = await startCampaign(result.data.id);
-          if (!startResult.success) {
-            setError("Campaign saved as DRAFT, but failed to start: " + startResult.error);
-            setIsSaving(false);
-            return;
-          }
-        }
         router.push("/campaigns");
       }
     } catch (err) {
@@ -239,7 +228,7 @@ export default function CreateCampaignPage() {
                     <option value="">-- Select an Account --</option>
                     {gmailConnections.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.email || c.email_address || `Account (${c.id.slice(0,8)})`}
+                        {c.gmail_email}
                       </option>
                     ))}
                   </select>
@@ -320,22 +309,12 @@ export default function CreateCampaignPage() {
           <div className="flex items-center justify-end gap-3 mt-2">
             <Button
               type="button"
-              variant="outline"
               disabled={isSaving || gmailConnections.length === 0}
-              onClick={() => handleSave("DRAFT")}
-              className="h-10 px-5 rounded-xl border-zinc-200 text-zinc-700 font-medium hover:bg-zinc-50 gap-2"
+              onClick={handleSave}
+              className="h-10 px-5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium shadow-sm shadow-blue-600/20 gap-2 transition-all"
             >
               {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               Save as Draft
-            </Button>
-            <Button
-              type="button"
-              disabled={isSaving || gmailConnections.length === 0}
-              onClick={() => handleSave("QUEUED")}
-              className="h-10 px-5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium shadow-sm shadow-blue-600/20 gap-2 transition-all"
-            >
-              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              Create Campaign
             </Button>
           </div>
         </div>

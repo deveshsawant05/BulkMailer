@@ -45,11 +45,6 @@ function SettingsPageContent() {
     );
   }
 
-  const handleConnect = () => {
-    // Redirect to our OAuth route
-    window.location.href = "/api/auth/gmail";
-  };
-
   return (
     <Sidebar>
       <main className="flex-1 min-h-screen bg-[#f8f9fc] dark:bg-zinc-950">
@@ -91,7 +86,7 @@ function SettingsPageContent() {
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               <AlertTitle>Success</AlertTitle>
               <AlertDescription>
-                Gmail account successfully connected! You can now use it to send campaigns.
+                Gmail account connected successfully.
               </AlertDescription>
             </Alert>
           )}
@@ -133,9 +128,11 @@ function SettingsPageContent() {
                 )}
 
                 <div className="flex justify-start pt-2">
-                  <Button onClick={handleConnect} className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm gap-2">
-                    <Plus className="w-4 h-4" />
-                    Connect Gmail Account
+                  <Button asChild className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm gap-2">
+                    <a href="/api/auth/gmail">
+                      <Plus className="w-4 h-4" />
+                      Connect Gmail Account
+                    </a>
                   </Button>
                 </div>
               </div>

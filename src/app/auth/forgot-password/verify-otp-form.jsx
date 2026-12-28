@@ -59,34 +59,34 @@ export function VerifyOTP({ email , otpVerified , setOtpVerified}) {
             <InputOTPGroup className="">
               <InputOTPSlot
                 index={0}
-                className="h-10 w-10 text-xl text-[--secondary] font-bold border-[--primary] focus:border-secondary"
+                className="h-10 w-10 text-xl text-secondary font-bold border-[var(--primary)] focus:border-secondary"
               />
               <InputOTPSlot
                 index={1}
-                className="h-10 w-10 text-xl text-[--secondary] font-bold border-[--primary] focus:border-secondary"
+                className="h-10 w-10 text-xl text-secondary font-bold border-[var(--primary)] focus:border-secondary"
               />
               <InputOTPSlot
                 index={2}
-                className="h-10 w-10 text-xl text-[--secondary] font-bold border-[--primary] focus:border-secondary"
+                className="h-10 w-10 text-xl text-secondary font-bold border-[var(--primary)] focus:border-secondary"
               />
               <InputOTPSlot
                 index={3}
-                className="h-10 w-10 text-xl text-[--secondary] font-bold border-[--primary] focus:border-secondary"
+                className="h-10 w-10 text-xl text-secondary font-bold border-[var(--primary)] focus:border-secondary"
               />
               <InputOTPSlot
                 index={4}
-                className="h-10 w-10 text-xl text-[--secondary] font-bold border-[--primary] focus:border-secondary"
+                className="h-10 w-10 text-xl text-secondary font-bold border-[var(--primary)] focus:border-secondary"
               />
               <InputOTPSlot
                 index={5}
-                className="h-10 w-10 text-xl text-[--secondary] font-bold border-[--primary] focus:border-secondary"
+                className="h-10 w-10 text-xl text-secondary font-bold border-[var(--primary)] focus:border-secondary"
               />
             </InputOTPGroup>
           </InputOTP>
           <div className="flex justify-center mt-5">
             <Button
               type="submit"
-              className={`w-60 bg-black text-white hover:bg-[--primary] animation duration-500 ${otp.length !== 6 ? "opacity-50 cursor-not-allowed" : ""}`}
+              className={`w-60 bg-black text-white hover:bg-[var(--primary)] animation duration-500 ${otp.length !== 6 ? "opacity-50 cursor-not-allowed" : ""}`}
             >
               {verifyLoading ? (
                 <div className="flex no-wrap">

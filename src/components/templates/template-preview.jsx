@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useMemo } from "react";
 import { stripUnlayerDesignMetadata } from "@/lib/utils";
 
 // Fast lightweight generator for instant previews without loading the heavy Unlayer editor
@@ -56,20 +56,11 @@ function generateSimplePreviewHtml(design) {
 }
 
 export function TemplatePreview({ template, className = "" }) {
-  // Use useMemo to avoid re-calculating HTML on every render if template hasn't changed
-  const initialHtml = useMemo(() => {
-    const stripped = stripUnlayerDesignMetadata(template?.body_template || "");
-    if (stripped) return stripped;
-    if (template?.design) return generateSimplePreviewHtml(template.design);
-    return "";
-  }, [template?.body_template, template?.design]);
-  
-  const [html, setHtml] = useState(initialHtml);
-
-  // Sync state if initialHtml changes
-  useEffect(() => {
-    setHtml(initialHtml);
-  }, [initialHtml]);
+  const { body_template: body = "", design } = template ?? {};
+  const html = useMemo(
+    () => stripUnlayerDesignMetadata(body) || generateSimplePreviewHtml(design),
+    [body, design]
+  );
 
   if (!html) {
     return (

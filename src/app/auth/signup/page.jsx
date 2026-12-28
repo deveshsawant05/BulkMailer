@@ -1,7 +1,7 @@
 "use client"
 import { GalleryVerticalEnd } from "lucide-react"
 import { useRouter } from "next/navigation";
-import { createClient } from '@/utils/supabase/client'
+import { createClient } from '@/lib/supabase/client'
 import { useState ,useEffect } from "react";
 import Link from "next/link";
 import { SignUpForm } from "./signup-form"

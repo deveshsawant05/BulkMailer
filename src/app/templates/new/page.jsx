@@ -4,17 +4,13 @@ import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/global/sidebar";
 import TemplateForm from "@/components/templates/template-form";
 import premadeTemplates from "@/lib/data/premade-templates.json";
-import { attachUnlayerDesignMetadata } from "@/lib/utils";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { Suspense, useMemo, useState, useEffect } from "react";
+import { Suspense, useMemo } from "react";
 
 function NewTemplateContent() {
   const searchParams = useSearchParams();
   const prebuiltId = searchParams.get("prebuilt");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => setMounted(true), []);
 
   const selectedTemplate = useMemo(() => {
     if (!prebuiltId) {
@@ -31,17 +27,9 @@ function NewTemplateContent() {
     };
   }, [prebuiltId]);
 
-  if (!mounted) {
-    return (
-      <div className="flex-1 w-full max-w-[1600px] mx-auto px-5 md:px-8 py-6 text-sm text-zinc-500 flex items-center justify-center">
-        Loading editor...
-      </div>
-    );
-  }
-
   return (
     <div className="flex-1 w-full max-w-[1600px] mx-auto px-5 md:px-8 py-6">
-      <TemplateForm template={selectedTemplate} />
+      <TemplateForm key={prebuiltId} template={selectedTemplate} />
     </div>
   );
 }

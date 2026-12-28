@@ -68,7 +68,7 @@ export default async function DashboardPage() {
               Dashboard Overview
             </h1>
             <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-              Here is what's happening with your bulk mail campaigns.
+              Here is what&apos;s happening with your bulk mail campaigns.
             </p>
           </div>
           <div className="flex items-center gap-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useEffect } from "react";
+import { useCallback, useMemo, useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Loader2, Save,
@@ -30,7 +30,6 @@ export default function TemplateForm({ template = null }) {
   const [name, setName] = useState(template?.name ?? "");
   const [description, setDescription] = useState(template?.description ?? "");
   const [subjectTemplate, setSubjectTemplate] = useState(template?.subject_template ?? "");
-  const [bodyTemplate, setBodyTemplate] = useState(template?.body_template ?? "");
   
   const initialDesign = useMemo(() => {
     if (template?.design) return template.design;
@@ -47,7 +46,12 @@ export default function TemplateForm({ template = null }) {
     return vars;
   }, [template, initialDesign]);
   
-  const [variables, setVariables] = useState(initialVariables.length ? initialVariables : []);
+  const [variables, setVariables] = useState(() => [
+    ...new Set([
+      ...initialVariables,
+      ...extractVariables(template?.body_template ?? "").map((variable) => `{{${variable}}}`),
+    ]),
+  ]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -103,19 +107,14 @@ export default function TemplateForm({ template = null }) {
     };
   }, [isFullscreen]);
 
-  // Auto-detect variables from the email editor content
-  useEffect(() => {
-    if (bodyTemplate) {
-      const extracted = extractVariables(bodyTemplate).map(v => `{{${v}}}`);
-      if (extracted.length > 0) {
-        setVariables(prev => {
-          const newVars = Array.from(new Set([...prev, ...extracted]));
-          if (newVars.length !== prev.length) return newVars;
-          return prev;
-        });
-      }
-    }
-  }, [bodyTemplate]);
+  const handleBodyChange = useCallback((html) => {
+    const extracted = extractVariables(html).map((variable) => `{{${variable}}}`);
+    if (!extracted.length) return;
+    setVariables((current) => {
+      const updated = [...new Set([...current, ...extracted])];
+      return updated.length === current.length ? current : updated;
+    });
+  }, []);
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6 w-full items-start">
@@ -334,10 +333,9 @@ export default function TemplateForm({ template = null }) {
 
           <UnlayerEmailBuilder
             ref={emailBuilderRef}
-            value={bodyTemplate}
             initialDesign={initialDesign}
             variables={variables}
-            onChange={setBodyTemplate}
+            onChange={handleBodyChange}
             onReadyChange={setIsBuilderReady}
             className="w-full border-0 rounded-none shadow-none flex-1"
             minHeight={isFullscreen ? '100vh' : '720px'}

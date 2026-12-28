@@ -43,7 +43,7 @@ export function TeamSwitcher({
                   <LogoIcon className="size-4" />
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight relative">
-                  <div className="absolute -inset-1 bg-gradient-to-r from-blue-500 to-primary blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-lg pointer-events-none" />
+                  <div className="absolute -inset-1 bg-linear-to-r from-blue-500 to-primary blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-lg pointer-events-none" />
                   <LogoTitle className="text-[25px] relative z-10" />
                 </div>
               </div>

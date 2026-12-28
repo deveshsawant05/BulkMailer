@@ -4,7 +4,7 @@ import { Button } from "./ui/button";
 const CustomButton = ({ children, onClick, buttonType, className, ...otherProps }) => (
     <Button
         type="submit"
-        className={`bg-black text-white hover:bg-[--primary] animation duration-500 ${className}`}
+        className={`bg-black text-white hover:bg-[var(--primary)] animation duration-500 ${className}`}
         onClick={onClick}
         {...otherProps}
     >

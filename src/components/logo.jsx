@@ -13,7 +13,7 @@ const Logo = () => {
             <Image src="/BulkMailer.svg" alt="BulkMailer Logo" width={40} height={40} />
             <span className={`${gentySans.className} text-3xl items-center`}>
                 <span className="">Bulk</span>
-                <span className="text-[--primary]">Mailer</span>
+                <span className="text-[var(--primary)]">Mailer</span>
             </span>
         </div>
     );
@@ -23,7 +23,7 @@ export const LogoTitle = ({className}) => {
     return (
         <span className={`${gentySans.className} text-3xl items-center ${className}`}>
             <span className="">Bulk</span>
-            <span className="text-[--primary]">Mailer</span>
+            <span className="text-[var(--primary)]">Mailer</span>
         </span>
     );
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
-import { createClient } from "@/utils/supabase/server";
-import { encrypt } from "@worker/lib/encryption";
+import { createClient } from "@/lib/supabase/server";
+import { encrypt } from "@/lib/gmail/token-encryption";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);

@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Eye, EyeOff, CircleCheckBig, CircleX } from "lucide-react";
 import { useState ,useEffect} from "react";
 import { PrimaryLoader , ButtonLoader } from "@/components/global/loader";
-import { createClient } from "@/utils/supabase/client";
+import { createClient } from "@/lib/supabase/client";
 
 import { signup } from "./actions";
 import { useRouter } from "next/navigation";
@@ -147,7 +147,7 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
                   />
                   <Button
                     type="button"
-                    className="absolute inset-y-0 right-0 px-3 text-[--primary-foreground] shadow-none border-0"
+                    className="absolute inset-y-0 right-0 px-3 text-primary-foreground shadow-none border-0"
                     onClick={() => setShowPassword(!showPassword)}
                   >
                     {showPassword ? <Eye /> : <EyeOff />}
@@ -168,7 +168,7 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
                   />
                   <Button
                     type="button"
-                    className="absolute inset-y-0 right-0 px-3 text-[--primary-foreground] border-0 shadow-none"
+                    className="absolute inset-y-0 right-0 px-3 text-primary-foreground border-0 shadow-none"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   >
                     {showConfirmPassword ? (
@@ -197,7 +197,7 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
               </div>
               <Button
                 type="submit"
-                className="w-full bg-black text-white hover:bg-[--primary] animation duration-500"
+                className="w-full bg-black text-white hover:bg-[var(--primary)] animation duration-500"
               >
                 {signupLoading ? <div className="flex no-wrap">Signing up<ButtonLoader /></div> : "Sign up"}
               </Button>
@@ -205,7 +205,7 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
                 Already have an account?{" "}
                 <a
                   href="/auth/login"
-                  className="underline underline-offset-4 hover:text-[--primary] duration-500 animation"
+                  className="underline underline-offset-4 hover:text-[var(--primary)] duration-500 animation"
                 >
                   Login
                 </a>
@@ -216,11 +216,11 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
       </Card>
       <div className="text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 ">
         By clicking continue, you agree to our{" "}
-        <a className="hover:text-[--primary] animation duration-300" href="/terms-of-service">
+        <a className="hover:text-[var(--primary)] animation duration-300" href="/terms-of-service">
           Terms of Service
         </a>{" "}
         and{" "}
-        <a className="hover:text-[--primary] animation duration-300" href="/privacy-policy">
+        <a className="hover:text-[var(--primary)] animation duration-300" href="/privacy-policy">
           Privacy Policy
         </a>
         .

@@ -74,7 +74,7 @@ export function ForgotPasswordForm({ email, setPasswordUpdated }) {
                 />
                 <Button
                   type="button"
-                  className="absolute inset-y-0 right-0 px-3 text-[--primary-foreground] shadow-none border-0"
+                  className="absolute inset-y-0 right-0 px-3 text-primary-foreground shadow-none border-0"
                   onClick={() => setShowPassword(!showPassword)}
                 >
                   {showPassword ? <Eye /> : <EyeOff />}
@@ -95,7 +95,7 @@ export function ForgotPasswordForm({ email, setPasswordUpdated }) {
                 />
                 <Button
                   type="button"
-                  className="absolute inset-y-0 right-0 px-3 text-[--primary-foreground] border-0 shadow-none"
+                  className="absolute inset-y-0 right-0 px-3 text-primary-foreground border-0 shadow-none"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 >
                   {showConfirmPassword ? (
@@ -108,7 +108,7 @@ export function ForgotPasswordForm({ email, setPasswordUpdated }) {
             </div>
             <Button
               type="submit"
-              className="w-full bg-black text-white hover:bg-[--primary] animation duration-500"
+              className="w-full bg-black text-white hover:bg-[var(--primary)] animation duration-500"
             >
               {loading ? <div className="flex no-wrap">Resetting Password<ButtonLoader /></div> : "Reset Password"}
             </Button>
@@ -153,7 +153,7 @@ export function SendOtpForm({ otpSent, setOtpSent, email, setEmail }) {
             </div>
             <Button
               type="submit"
-              className="w-full bg-black text-white hover:bg-[--primary] animation duration-500"
+              className="w-full bg-black text-white hover:bg-[var(--primary)] animation duration-500"
             >
               {loading ? <div className="flex no-wrap">Sending OTP<ButtonLoader /></div> : "Send OTP"}
             </Button>
@@ -178,7 +178,7 @@ export function PasswordUpdateSuccess( { email  }) {
         <CardContent className="flex justify-center">
           <Button
             asChild
-            className="w-full bg-black text-white hover:bg-[--primary] animation duration-500"
+            className="w-full bg-black text-white hover:bg-[var(--primary)] animation duration-500"
           >
             <a href="/auth/login">Go to Login</a>
           </Button>

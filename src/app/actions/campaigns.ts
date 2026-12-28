@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/utils/supabase/server";
-import { getCampaignQueue } from "@worker/lib/queue";
+import { createClient } from "@/lib/supabase/server";
 
 type CampaignInput = {
   name: string;
@@ -32,7 +31,7 @@ export async function getGmailConnections() {
 
     const { data, error } = await supabase
       .from("gmail_connections")
-      .select("*")
+      .select("id, gmail_email")
       .eq("user_id", userId);
 
     if (error) {
@@ -51,15 +50,16 @@ export async function getGmailConnections() {
 
 function parseRecipients(recipientsStr?: string) {
   if (!recipientsStr) return [];
-  return recipientsStr
+  const emails = recipientsStr
     .split(",")
     .map((email) => email.trim())
     .filter((email) => email.length > 0);
+  return [...new Set(emails)];
 }
 
 export async function createCampaign(input: CampaignInput) {
   try {
-    const { supabase, userId } = await getAuthenticatedUserId();
+    const { supabase } = await getAuthenticatedUserId();
 
     if (!input.name || !input.subject_template || !input.gmail_connection_id || !input.body_template) {
       return {
@@ -68,49 +68,19 @@ export async function createCampaign(input: CampaignInput) {
       };
     }
 
-    const recipientsList = parseRecipients(input.recipients);
-
-    const payload = {
-      user_id: userId,
-      name: input.name,
-      description: input.description ?? "",
-      template_id: input.template_id || null,
-      gmail_connection_id: input.gmail_connection_id,
-      subject_template: input.subject_template,
-      body_template: input.body_template,
-      status: input.status?.toUpperCase() ?? "DRAFT",
-      recipient_count: recipientsList.length,
-    };
-
-    // Insert campaign
     const { data: campaign, error: campaignError } = await supabase
-      .from("campaigns")
-      .insert(payload)
-      .select()
-      .single();
+      .rpc("create_campaign_draft", {
+        campaign_name: input.name,
+        campaign_description: input.description ?? "",
+        selected_template_id: input.template_id || null,
+        sender_id: input.gmail_connection_id,
+        subject: input.subject_template,
+        body: input.body_template,
+        recipients: parseRecipients(input.recipients),
+      });
 
     if (campaignError) {
       return { success: false, error: campaignError.message };
-    }
-
-    // Insert recipients
-    if (recipientsList.length > 0) {
-      const recipientPayloads = recipientsList.map((email, index) => ({
-        campaign_id: campaign.id,
-        row_index: index,
-        recipient_email: email,
-        variables: {},
-      }));
-
-      const { error: recipientsError } = await supabase
-        .from("campaign_recipients")
-        .insert(recipientPayloads);
-
-      if (recipientsError) {
-        // Since we don't have true transactions over REST easily without an RPC,
-        // we log or return the error. The campaign is created but recipients failed.
-        return { success: false, error: "Campaign created, but failed to add recipients: " + recipientsError.message };
-      }
     }
 
     revalidatePath("/campaigns");
@@ -262,89 +232,6 @@ export async function deleteCampaign(id: string) {
     return {
       success: false,
       error: error instanceof Error ? error.message : "Failed to delete campaign.",
-    };
-  }
-}
-
-export async function startCampaign(campaignId: string) {
-  try {
-    const { supabase, userId } = await getAuthenticatedUserId();
-
-    // Fetch the campaign to verify ownership
-    const { data: campaign, error: campaignError } = await supabase
-      .from("campaigns")
-      .select("*")
-      .eq("id", campaignId)
-      .eq("user_id", userId)
-      .single();
-
-    if (campaignError || !campaign) {
-      return { success: false, error: "Campaign not found or unauthorized." };
-    }
-
-    if (campaign.status === "QUEUED" || campaign.status === "PROCESSING") {
-      return { success: false, error: "Campaign is already running." };
-    }
-
-    // Update campaign status
-    await supabase
-      .from("campaigns")
-      .update({ status: "PROCESSING", started_at: new Date().toISOString() })
-      .eq("id", campaignId);
-
-    // Fetch all recipients for this campaign
-    const { data: recipients, error: recipientsError } = await supabase
-      .from("campaign_recipients")
-      .select("id")
-      .eq("campaign_id", campaignId);
-
-    if (recipientsError) {
-      return { success: false, error: "Failed to fetch recipients." };
-    }
-
-    if (recipients && recipients.length > 0) {
-      const queue = getCampaignQueue();
-      // Create initial campaign_jobs entries
-      const jobPayloads = recipients.map((r) => ({
-        campaign_id: campaignId,
-        recipient_id: r.id,
-        status: "PENDING",
-      }));
-      
-      const { data: createdJobs, error: jobsError } = await supabase
-        .from("campaign_jobs")
-        .insert(jobPayloads)
-        .select("id, recipient_id");
-
-      if (jobsError) {
-        console.error("Failed to create jobs in DB:", jobsError);
-      } else if (createdJobs) {
-        // Enqueue jobs in Redis
-        const bullJobs = createdJobs.map((job, index) => ({
-          name: `send-email-${job.id}`,
-          data: {
-            campaignId,
-            jobId: job.id,
-            recipientId: job.recipient_id,
-            userId,
-          },
-          opts: {
-            delay: index * 1000, // 1 second delay between each email
-          },
-        }));
-
-        await queue.addBulk(bullJobs);
-      }
-    }
-
-    revalidatePath("/campaigns");
-    revalidatePath(`/campaigns/${campaignId}`);
-
-    return { success: true };
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to start campaign.",
     };
   }
 }

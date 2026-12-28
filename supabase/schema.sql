@@ -1,4 +1,5 @@
-create extension if not exists pgcrypto;
+-- Apply once to a fresh Supabase project.
+begin;
 
 -- ==========================================
 -- ENUMS
@@ -11,14 +12,6 @@ create type public.campaign_status as enum (
   'PAUSED',
   'COMPLETED',
   'FAILED'
-);
-
-create type public.job_status as enum (
-  'PENDING',
-  'PROCESSING',
-  'SUCCESS',
-  'FAILED',
-  'RETRY'
 );
 
 -- ==========================================
@@ -65,10 +58,11 @@ create table public.campaigns (
   template_id uuid references public.templates(id) on delete set null,
   gmail_connection_id uuid not null references public.gmail_connections(id) on delete cascade,
   name text not null,
+  description text not null default '',
   subject_template text not null,
   body_template text not null,
   status public.campaign_status not null default 'DRAFT',
-  total_recipients integer not null default 0,
+  recipient_count integer not null default 0,
   sent_count integer not null default 0,
   failed_count integer not null default 0,
   scheduled_at timestamptz,
@@ -120,52 +114,6 @@ create index idx_campaign_recipients_email
 on public.campaign_recipients(campaign_id, recipient_email);
 
 -- ==========================================
--- CAMPAIGN JOBS
--- ==========================================
-
-create table public.campaign_jobs (
-  id uuid primary key default gen_random_uuid(),
-  campaign_id uuid not null references public.campaigns(id) on delete cascade,
-  recipient_id uuid not null references public.campaign_recipients(id) on delete cascade,
-  status public.job_status not null default 'PENDING',
-  attempts integer not null default 0,
-  max_attempts integer not null default 3,
-  last_error text,
-  queued_at timestamptz not null default now(),
-  started_at timestamptz,
-  completed_at timestamptz,
-  next_attempt_at timestamptz,
-  gmail_message_id text,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  unique(campaign_id, recipient_id)
-);
-
-create index idx_campaign_jobs_worker
-on public.campaign_jobs(status, next_attempt_at);
-
--- ==========================================
--- EMAIL LOGS
--- ==========================================
-
-create table public.email_logs (
-  id uuid primary key default gen_random_uuid(),
-  campaign_id uuid not null references public.campaigns(id) on delete cascade,
-  job_id uuid not null references public.campaign_jobs(id) on delete cascade,
-  recipient_id uuid not null references public.campaign_recipients(id) on delete cascade,
-  status text not null,
-  attempt integer not null default 1,
-  error_message text,
-  gmail_message_id text,
-  latency_ms integer,
-  metadata jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now()
-);
-
-create index idx_email_logs_campaign_created
-on public.email_logs(campaign_id, created_at desc);
-
--- ==========================================
 -- UPDATED_AT FUNCTION
 -- ==========================================
 
@@ -194,11 +142,6 @@ before update on public.campaigns
 for each row
 execute function public.set_updated_at();
 
-create trigger trg_campaign_jobs_updated_at
-before update on public.campaign_jobs
-for each row
-execute function public.set_updated_at();
-
 -- ==========================================
 -- RLS
 -- ==========================================
@@ -208,8 +151,6 @@ alter table public.gmail_connections enable row level security;
 alter table public.campaigns enable row level security;
 alter table public.campaign_attachments enable row level security;
 alter table public.campaign_recipients enable row level security;
-alter table public.campaign_jobs enable row level security;
-alter table public.email_logs enable row level security;
 
 create policy "templates_policy"
 on public.templates
@@ -227,7 +168,19 @@ create policy "campaigns_policy"
 on public.campaigns
 for all
 using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+with check (
+  auth.uid() = user_id
+  and exists (
+    select 1 from public.gmail_connections as connection
+    where connection.id = gmail_connection_id and connection.user_id = auth.uid()
+  )
+  and (
+    template_id is null or exists (
+      select 1 from public.templates as template
+      where template.id = template_id and template.user_id = auth.uid()
+    )
+  )
+);
 
 create policy "attachments_policy"
 on public.campaign_attachments
@@ -265,38 +218,48 @@ with check (
   )
 );
 
-create policy "jobs_policy"
-on public.campaign_jobs
-for all
-using (
-  exists (
-    select 1 from public.campaigns c
-    where c.id = campaign_id
-    and c.user_id = auth.uid()
-  )
+-- Save a draft and its recipients in one transaction using the caller's RLS policies.
+create function public.create_campaign_draft(
+  campaign_name text,
+  campaign_description text,
+  selected_template_id uuid,
+  sender_id uuid,
+  subject text,
+  body text,
+  recipients text[]
 )
-with check (
-  exists (
-    select 1 from public.campaigns c
-    where c.id = campaign_id
-    and c.user_id = auth.uid()
-  )
-);
+returns public.campaigns
+language plpgsql
+set search_path = ''
+as $$
+declare
+  draft public.campaigns;
+begin
+  insert into public.campaigns (
+    user_id, name, description, template_id, gmail_connection_id,
+    subject_template, body_template, recipient_count
+  ) values (
+    auth.uid(), campaign_name, campaign_description, selected_template_id, sender_id,
+    subject, body, coalesce(cardinality(recipients), 0)
+  ) returning * into draft;
 
-create policy "logs_policy"
-on public.email_logs
-for all
-using (
-  exists (
-    select 1 from public.campaigns c
-    where c.id = campaign_id
-    and c.user_id = auth.uid()
-  )
-)
-with check (
-  exists (
-    select 1 from public.campaigns c
-    where c.id = campaign_id
-    and c.user_id = auth.uid()
-  )
-);
+  insert into public.campaign_recipients (campaign_id, row_index, recipient_email)
+  select draft.id, (recipient.ordinality - 1)::integer, recipient.email
+  from unnest(recipients) with ordinality as recipient(email, ordinality);
+
+  return draft;
+end;
+$$;
+
+grant select, insert, update, delete on table
+  public.templates,
+  public.gmail_connections,
+  public.campaigns,
+  public.campaign_attachments,
+  public.campaign_recipients
+to authenticated;
+
+revoke execute on function public.create_campaign_draft(text, text, uuid, uuid, text, text, text[]) from public, anon;
+grant execute on function public.create_campaign_draft(text, text, uuid, uuid, text, text, text[]) to authenticated;
+
+commit;

@@ -22,16 +22,16 @@ const Footer = () => {
                         <li><Link href="#" className="text-gray-800 hover:text-gray-900">Support</Link></li>
                     </ul>
                     <div className="flex space-x-10 justify-center items-center mb-14">
-                        <a href="https://facebook.com/deveshsawant05" className="block text-gray-900 transition-all duration-500 hover:text-[--primary]">  
+                        <a href="https://facebook.com/deveshsawant05" className="block text-gray-900 transition-all duration-500 hover:text-[var(--primary)]">
                             <Facebook />
                         </a>
-                        <a href="https://twitter.com/deveshsawant05" className="block text-gray-900 transition-all duration-500 hover:text-[--primary]">   
+                        <a href="https://twitter.com/deveshsawant05" className="block text-gray-900 transition-all duration-500 hover:text-[var(--primary)]">
                             <Twitter />
                         </a>
-                        <a href="https://instagram.com/deveshsawant05" className="block text-gray-900 transition-all duration-500 hover:text-[--primary]"> 
+                        <a href="https://instagram.com/deveshsawant05" className="block text-gray-900 transition-all duration-500 hover:text-[var(--primary)]">
                             <Instagram />
                         </a>
-                        <a href="https://linkedin.com/in/deveshsawant05" className="block text-gray-900 transition-all duration-500 hover:text-[--primary]">  
+                        <a href="https://linkedin.com/in/deveshsawant05" className="block text-gray-900 transition-all duration-500 hover:text-[var(--primary)]">
                             <LinkedIn />
                         </a>
                     </div>

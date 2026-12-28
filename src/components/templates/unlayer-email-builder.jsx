@@ -137,7 +137,7 @@ const UnlayerEmailBuilder = forwardRef(function UnlayerEmailBuilder(
     }
   }, [ready, mergeTags]);
 
-  const initialOptions = useMemo(() => ({
+  const [initialOptions] = useState(() => ({
     displayMode: "email",
     mergeTags: mergeTags,
     mergeTagsConfig: {
@@ -174,7 +174,7 @@ const UnlayerEmailBuilder = forwardRef(function UnlayerEmailBuilder(
     tools: {
       form: { enabled: false },
     }
-  }), []); // Keep options reference stable so it doesn't trigger reload
+  }));
 
   return (
     <div className={className} style={{ ...style, height: minHeight }}>
