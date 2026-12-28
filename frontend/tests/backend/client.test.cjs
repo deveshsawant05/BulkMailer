@@ -33,7 +33,15 @@ test("Next client forwards only the session access token and accepts only Expres
     upstream.push([req.url, req.headers.authorization, req.headers.apikey]);
     res.setHeader("Content-Type", "application/json");
     if (req.headers.authorization !== `Bearer ${ACCESS_TOKEN}`) return res.writeHead(401).end("{}");
-    res.end(JSON.stringify({ id: USER_ID, role: "authenticated", is_anonymous: false }));
+    res.end(
+      JSON.stringify({
+        id: USER_ID,
+        role: "authenticated",
+        is_anonymous: false,
+        email: "fixture@example.test",
+        email_confirmed_at: "2026-01-01T00:00:00Z",
+      }),
+    );
   });
   const app = createApp({
     verifyUser: createUserVerifier(

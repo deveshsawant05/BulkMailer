@@ -69,6 +69,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: The verified identity lacks a confirmed email address.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           description: Unexpected server error.
           headers:
@@ -104,6 +113,7 @@ components:
               enum:
                 - VALIDATION_ERROR
                 - UNAUTHENTICATED
+                - FORBIDDEN
                 - NOT_FOUND
                 - PAYLOAD_TOO_LARGE
                 - UNSUPPORTED_MEDIA_TYPE

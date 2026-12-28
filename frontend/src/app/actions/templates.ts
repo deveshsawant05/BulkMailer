@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUserId } from "@/lib/supabase/identity";
 
 type TemplateInput = {
   name?: string;
@@ -10,20 +10,6 @@ type TemplateInput = {
   subject_template?: string;
   body_template?: string;
 };
-
-async function getAuthenticatedUserId() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) {
-    throw new Error("You must be signed in to manage templates.");
-  }
-
-  return { supabase, userId: user.id };
-}
 
 function normalizeTemplateInput(input: TemplateInput) {
   return {

@@ -5,18 +5,40 @@ const { load } = require("../fixtures/source-module.cjs");
 
 function actions(feature, supabase) {
   const refreshed = [];
+  const providerUser = load(readFileSync("src/lib/auth/provider-user.ts", "utf8"), {});
+  const identity = load(
+    readFileSync("src/lib/supabase/identity.ts", "utf8"),
+    {},
+    {
+      "server-only": {},
+      "@/lib/auth/provider-user": providerUser,
+      "./server": { createClient: async () => supabase },
+    },
+  );
   const exports = load(
     readFileSync(`src/app/actions/${feature}.ts`, "utf8"),
     {},
     {
       "next/cache": { revalidatePath: (route) => refreshed.push(route) },
-      "@/lib/supabase/server": { createClient: async () => supabase },
+      "@/lib/supabase/identity": identity,
     },
   );
   return { ...exports, refreshed };
 }
 
-const auth = (user) => ({ getUser: async () => ({ data: { user }, error: null }) });
+const auth = (user) => ({
+  getUser: async () => ({
+    data: {
+      user: user && {
+        role: "authenticated",
+        email: "fixture@example.test",
+        email_confirmed_at: "2026-01-01T00:00:00Z",
+        ...user,
+      },
+    },
+    error: null,
+  }),
+});
 const draft = {
   name: "Fixture",
   gmail_connection_id: "sender",
@@ -62,6 +84,11 @@ test("missing campaign fields or identity prevent persistence", async () => {
   const signedOut = actions("campaigns", { auth: auth(null), rpc: rejectWrite });
   assert.equal((await signedOut.createCampaign(draft)).success, false);
   assert.deepEqual(signedOut.refreshed, []);
+  const unconfirmed = actions("campaigns", {
+    auth: auth({ id: "owner", email_confirmed_at: null }),
+    rpc: rejectWrite,
+  });
+  assert.equal((await unconfirmed.createCampaign(draft)).success, false);
 });
 
 test("template validation trims metadata, preserves HTML, and uses the verified owner", async () => {

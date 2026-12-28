@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUserId } from "@/lib/supabase/identity";
 
 type CampaignInput = {
   name: string;
@@ -13,20 +13,6 @@ type CampaignInput = {
   status?: string;
   recipients?: string;
 };
-
-async function getAuthenticatedUserId() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) {
-    throw new Error("You must be signed in to manage campaigns.");
-  }
-
-  return { supabase, userId: user.id };
-}
 
 export async function getGmailConnections() {
   try {

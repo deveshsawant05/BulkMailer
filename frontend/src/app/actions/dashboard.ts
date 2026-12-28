@@ -1,20 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
-
-async function getAuthenticatedUserId() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) {
-    throw new Error("You must be signed in to view dashboard data.");
-  }
-
-  return { supabase, userId: user.id };
-}
+import { getAuthenticatedUserId } from "@/lib/supabase/identity";
 
 export async function getDashboardStats() {
   try {

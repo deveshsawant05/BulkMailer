@@ -15,6 +15,7 @@ export function me(verifyUser: VerifyUser): RequestHandler {
 
     const identity = await verifyUser(accessToken);
     if (identity.status === "invalid") throw new ApiError("UNAUTHENTICATED");
+    if (identity.status === "forbidden") throw new ApiError("FORBIDDEN");
     if (identity.status !== "verified") throw new ApiError("DEPENDENCY_UNAVAILABLE");
 
     response.json({ data: { id: identity.userId } });

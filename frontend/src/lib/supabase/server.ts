@@ -1,5 +1,8 @@
+import "server-only";
+
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { getAuthOrigin } from "@/lib/auth/config";
 import { getPublicSupabaseConfig } from "@/lib/config/public";
 
 export async function createClient() {
@@ -7,6 +10,9 @@ export async function createClient() {
 
   const { url, key } = getPublicSupabaseConfig();
   return createServerClient(url, key, {
+    cookieOptions: {
+      secure: getAuthOrigin()?.startsWith("https:") ?? process.env.NODE_ENV === "production",
+    },
     cookies: {
       getAll() {
         return cookieStore.getAll();

@@ -5,6 +5,7 @@ import type { Logger } from "pino";
 const apiErrors = {
   VALIDATION_ERROR: { status: 400, message: "Invalid request." },
   UNAUTHENTICATED: { status: 401, message: "Valid user credentials are required." },
+  FORBIDDEN: { status: 403, message: "Verify your email to use this resource." },
   NOT_FOUND: { status: 404, message: "Resource not found." },
   PAYLOAD_TOO_LARGE: { status: 413, message: "Request body is too large." },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, message: "Unsupported request body encoding." },

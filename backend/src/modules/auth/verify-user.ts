@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Config } from "../../config/env.ts";
 
 type VerificationResult =
-  { status: "verified"; userId: string } | { status: "invalid" | "unavailable" };
+  { status: "verified"; userId: string } | { status: "invalid" | "forbidden" | "unavailable" };
 
 export type VerifyUser = (accessToken: string) => Promise<VerificationResult>;
 
@@ -11,6 +11,8 @@ const providerUser = z.object({
   id: z.uuid(),
   role: z.string(),
   is_anonymous: z.boolean(),
+  email: z.string().nullish(),
+  email_confirmed_at: z.iso.datetime({ offset: true }).nullish(),
 });
 
 const REJECTED_CREDENTIAL_CODES = new Set([
@@ -49,6 +51,7 @@ export function createUserVerifier(config: Config): VerifyUser {
       if (!user.success) return { status: "unavailable" };
       if (user.data.is_anonymous || user.data.role !== "authenticated")
         return { status: "invalid" };
+      if (!user.data.email || !user.data.email_confirmed_at) return { status: "forbidden" };
       return { status: "verified", userId: user.data.id };
     } catch {
       return { status: "unavailable" };

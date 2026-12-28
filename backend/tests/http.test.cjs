@@ -102,6 +102,7 @@ test("identity projects only the verified ID and ignores forwarded identity", as
 test("identity maps rejected credentials and dependency outages separately", async () => {
   for (const [status, httpStatus, code] of [
     ["invalid", 401, "UNAUTHENTICATED"],
+    ["forbidden", 403, "FORBIDDEN"],
     ["unavailable", 503, "DEPENDENCY_UNAVAILABLE"],
   ]) {
     const app = createApp({ verifyUser: async () => ({ status }), ...logs() });

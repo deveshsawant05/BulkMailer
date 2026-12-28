@@ -8,7 +8,7 @@ const REQUEST_TIMEOUT_MS = 3_000;
 
 type IdentityResult =
   | { status: "authenticated"; userId: string }
-  | { status: "unauthenticated" | "unavailable" | "invalid_response" };
+  | { status: "unauthenticated" | "forbidden" | "unavailable" | "invalid_response" };
 
 function getEndpoint(): URL | undefined {
   const base = process.env.BACKEND_BASE_URL;
@@ -50,6 +50,7 @@ export async function getBackendIdentity(): Promise<IdentityResult> {
     });
     if (!response.ok) {
       await response.body?.cancel();
+      if (response.status === 403) return { status: "forbidden" };
       return { status: response.status === 401 ? "unauthenticated" : "unavailable" };
     }
 

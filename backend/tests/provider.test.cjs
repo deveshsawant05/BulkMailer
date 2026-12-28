@@ -13,6 +13,7 @@ const USER = {
   role: "authenticated",
   is_anonymous: false,
   email: "private-metadata@example.invalid",
+  email_confirmed_at: "2026-01-01T00:00:00Z",
 };
 
 function service(url) {
@@ -35,6 +36,8 @@ test("real Supabase SDK uses the configured Auth endpoint and accepts only perma
       res.end(JSON.stringify({ ...USER, is_anonymous: true }));
     } else if (authorization === "Bearer synthetic.service.fixture") {
       res.end(JSON.stringify({ ...USER, role: "service_role" }));
+    } else if (authorization === "Bearer synthetic.unconfirmed.fixture") {
+      res.end(JSON.stringify({ ...USER, email_confirmed_at: null }));
     } else {
       res.end(JSON.stringify(USER));
     }
@@ -45,11 +48,12 @@ test("real Supabase SDK uses the configured Auth endpoint and accepts only perma
     get("valid").expect(200),
     get("anonymous").expect(401),
     get("service").expect(401),
+    get("unconfirmed").expect(403),
   ]);
   assert.deepEqual(verified.body, { data: { id: USER.id } });
   assert.deepEqual(
     upstreamRequests.sort(),
-    ["anonymous", "service", "valid"].map((variant) => [
+    ["anonymous", "service", "unconfirmed", "valid"].map((variant) => [
       "GET",
       "/auth/v1/user",
       KEY,
