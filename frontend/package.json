@@ -11,8 +11,13 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css}\" \"{.prettierrc.json,components.json,eslint.config.mjs,next.config.mjs,package.json,postcss.config.mjs,tsconfig.json}\"",
-    "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css}\" \"{.prettierrc.json,components.json,eslint.config.mjs,next.config.mjs,package.json,postcss.config.mjs,tsconfig.json}\""
+    "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css,cjs}\" \"tests/**/*.{cjs,mjs}\" \"{playwright.config.mjs,.prettierrc.json,components.json,eslint.config.mjs,next.config.mjs,package.json,postcss.config.mjs,tsconfig.json}\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css,cjs}\" \"tests/**/*.{cjs,mjs}\" \"{playwright.config.mjs,.prettierrc.json,components.json,eslint.config.mjs,next.config.mjs,package.json,postcss.config.mjs,tsconfig.json}\"",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --test tests/unit/*.test.cjs",
+    "test:integration": "node --test tests/integration/*.test.cjs",
+    "test:e2e": "playwright test",
+    "test:security": "node --test tests/security/*.test.cjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -55,6 +60,8 @@
     "tailwindcss-animate": "^1.0.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
