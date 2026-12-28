@@ -2,7 +2,7 @@
 
 ## Current application
 
-`frontend/` is one Next.js App Router application. Pages and React components use browser Supabase Auth, route handlers and server actions use a cookie-scoped server client, and [`src/proxy.ts`](../frontend/src/proxy.ts) refreshes sessions and redirects signed-out requests. Server actions verify users and Postgres RLS applies to user-scoped queries. Google application sign-in goes through Supabase and [`/auth/callback`](../frontend/src/app/auth/callback/route.ts).
+`frontend/` is a Next.js App Router application. Pages and React components use browser Supabase Auth, route handlers and server actions use a cookie-scoped server client, and [`src/proxy.ts`](../frontend/src/proxy.ts) refreshes sessions and redirects signed-out requests. Server actions verify users and Postgres RLS applies to user-scoped queries. Google application sign-in goes through Supabase and [`/auth/callback`](../frontend/src/app/auth/callback/route.ts).
 
 ```mermaid
 flowchart LR
@@ -12,12 +12,27 @@ flowchart LR
   Next --> DB[Supabase PostgreSQL with RLS]
   Browser --> Editor[Unlayer editor]
   Next --> Google[Google Gmail authorization]
+  Next -. Server-only identity client .-> Express[Express API]
+  Express --> Auth
 ```
 
-- [Gmail routes](../frontend/src/app/api/auth/gmail/) implement sender authorization independently of application sign-in. The callback exchanges the code, encrypts both tokens with AES-256-GCM, and upserts a connection. The connection list projects account metadata.
-- [Template UI](../frontend/src/components/templates/) and [actions](../frontend/src/app/actions/templates.ts) manage reusable design metadata, subjects, and rendered HTML. [Campaign actions](../frontend/src/app/actions/campaigns.ts) prepare recipients and call the draft transaction. [Dashboard actions](../frontend/src/app/actions/dashboard.ts) read counts and recent records. No delivery worker runs.
+| Current path | Intended migration or review |
+| --- | --- |
+| Browser Supabase Auth, [cookie-scoped client](../frontend/src/lib/supabase/server.ts), auth route handlers and proxy | Phase 3 designs the application auth lifecycle and consistent authorization boundaries. Supabase Auth remains the identity provider. |
+| Direct Supabase data access under existing RLS and grants | Phase 4 establishes the database permissions model and removes browser access that could bypass centralized authorization. |
+| [Gmail routes](../frontend/src/app/api/auth/gmail/) exchange sender authorization codes and store encrypted tokens. The [connection list](../frontend/src/app/actions/campaigns.ts) selects account metadata. | Phase 5 migrates sender management and credential access. |
+| [Template UI](../frontend/src/components/templates/) and [actions](../frontend/src/app/actions/templates.ts) manage templates and rendered HTML. | Phase 6 migrates template functionality and isolates previews. |
+| [Campaign actions](../frontend/src/app/actions/campaigns.ts) prepare recipients and call the draft transaction. | Phases 7–9 address recipients, attachments, and campaigns. |
+| [Dashboard actions](../frontend/src/app/actions/dashboard.ts) read counts and recent records. | Move with the related feature and data contracts. Phase 14 expands analytics. |
+
 - [Next config](../frontend/next.config.mjs) validates public Supabase settings before bundling. [Configuration modules](../frontend/src/lib/config/) separate the browser-safe accessor from server-only Gmail settings. See [database behavior](DATABASE.md) and [open security boundaries](SECURITY_FINDINGS.md).
+
+## Express service and frontend client
+
+The [standalone backend](../backend/README.md) is an Express 5 modular monolith with strict TypeScript, an independent npm lockfile, and no database client usage. [`app.ts`](../backend/src/app.ts) registers middleware and routes. [`server.ts`](../backend/src/server.ts) reads runtime configuration, starts the HTTP listener, and drains connections on termination. `/health` reports liveness. `/api/v1/me` verifies a user and returns the identifier in an explicit DTO. See [OpenAPI](../backend/openapi.yaml).
+
+The [server-only Next client](../frontend/src/lib/backend/client.ts) reads the current cookie-scoped Supabase session when invoked. It forwards only the access token to Express on the fixed `/api/v1/me` path. Express calls the configured Supabase Auth project using `getUser(token)`, verifies the returned identity, and responds with the DTO. The Next client validates that response and returns a typed outcome. The session's user object and forwarded header values carry no authority for this request. Existing frontend screens and actions have no dependency on the client. [Supabase server-side auth guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client), [Next.js Backend for Frontend guide](https://nextjs.org/docs/app/guides/backend-for-frontend)
 
 ## Approved future direction
 
-The frontend is intended for Vercel. An EC2-hosted backend behind Nginx will own business rules, database access, and credentials. Docker Compose will run the backend and isolated workers. Redis and BullMQ will support delivery, with workers using approved backend interfaces. Supabase Auth and PostgreSQL remain the approved services. Future MCP access is optional and would use authenticated backend APIs. The backend framework, contracts, and deployment details will be decided in later phases.
+The frontend is intended for Vercel. The Express service will take ownership of migrated business rules, database access, and credentials. EC2 behind Nginx and Docker Compose are the approved deployment direction. Isolated workers will use authenticated backend interfaces. Redis and BullMQ are planned for delivery. Future MCP access is optional. Database permission changes, production proxy topology, worker authentication, and deployment remain later-phase work. See [the Phase 2 decision record](decisions/0002-express-backend-foundation.md).

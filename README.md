@@ -1,6 +1,6 @@
 # BulkMailer
 
-BulkMailer is a pre-release app for building reusable email templates and preparing personalized campaigns. It supports Supabase sign-in, email verification and recovery, Google sign-in, separate Gmail sender authorization, template editing in Unlayer, campaign drafts, and basic dashboard statistics. The app is offline and public deployment is blocked by [open security findings](docs/SECURITY_FINDINGS.md). Delivery, scheduling, and the future backend and workers remain pending.
+BulkMailer is a pre-release app for reusable email templates and personalized campaign drafts. It supports Supabase sign-in, email verification and recovery, Google sign-in, separate Gmail sender authorization, template editing in Unlayer, and basic dashboard statistics. The standalone Express service provides liveness and an authenticated identity check. Delivery, scheduling, and workers remain pending. The app is offline and public deployment is blocked by [open security findings](docs/SECURITY_FINDINGS.md).
 
 ## Local setup
 
@@ -13,6 +13,12 @@ The Next.js application lives in `frontend/`. The database setup script is [supa
 5. From `frontend/`, run `npm run dev` and open [localhost:3000](http://localhost:3000).
 
 From `frontend/`, use `npm run lint` and `npm run build` to check changes. Campaigns can be saved as drafts. Sending is paused while the delivery workflow is being redesigned.
+
+### Optional Express backend
+
+From `backend/`, use Node.js 24.15.0 and run `npm ci`. Configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` privately using [backend/.env.example](backend/.env.example), then run `npm run dev`. The default listener is `127.0.0.1:4000`. Run `npm run build` and `npm start` for compiled startup. The [backend guide](backend/README.md) documents local binding and verification. The [API contract](backend/openapi.yaml) describes `GET /health` and `GET /api/v1/me`.
+
+`BACKEND_BASE_URL` is an optional server-only frontend setting for consumers of the [API client](frontend/src/lib/backend/client.ts). Loopback HTTP is allowed in development and tests. Use HTTPS for production. Current Next.js screens and actions can run with the backend stopped and the setting omitted.
 
 ### Supabase public configuration
 
@@ -32,11 +38,12 @@ The command creates a new ignored local file without printing the key or overwri
 
 ## Development and checks
 
-Use Node.js 22+ and npm. CI uses Node.js 24.15.0 with its bundled npm. From `frontend/`, run `npm run lint`, `npm run typecheck`, `npm run format:check`, and `npm test` for local checks. Use `npm run format` to rewrite formatting and `npm run build` to build with the public configuration. [Testing instructions](docs/TESTING.md) cover browser and security checks with synthetic configuration.
+Use Node.js 24.15.0 and its bundled npm to reproduce CI for both packages. Each package has lint, typecheck, format verification, tests, and a production build. The [testing guide](docs/TESTING.md) covers package-specific commands, browser and security checks, and the frontend/backend contract suite.
 
 ## Repository guide
 
 - `frontend/` holds the Next.js app, npm tooling, and tests.
+- `backend/` holds the independently installable Express app, OpenAPI contract, and HTTP tests.
 - `supabase/` holds a setup script for a fresh database. Review [database requirements](docs/DATABASE.md) before applying it.
 - `docs/` holds [architecture](docs/ARCHITECTURE.md), [status](docs/PROJECT_STATUS.md), [roadmap](docs/ROADMAP.md), [conventions](docs/CONVENTIONS.md), [UI standards](docs/UI_UX.md), [technical debt](docs/TECHNICAL_DEBT.md), [security](docs/SECURITY.md), and [CI](docs/CI.md) guidance.
-- [AGENTS.md](AGENTS.md) records repository rules for coding agents. [Decision records](docs/decisions/0001-engineering-foundation.md) explain the foundation and future service boundaries.
+- [AGENTS.md](AGENTS.md) and the [handoff](docs/HANDOFF.md) guide coding sessions. The [product requirements](docs/PRODUCT_REQUIREMENTS.md) track scope and open decisions.

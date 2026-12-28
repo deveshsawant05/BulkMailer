@@ -31,11 +31,12 @@ Use names such as `campaignDraft` or `oauthResponse` when `data`, `temp`, or `ha
 | [`frontend/src/hooks/`](../frontend/src/hooks/) | Hooks reused across features. |
 | [`frontend/src/lib/`](../frontend/src/lib/) | Shared helpers and external integration adapters. Keep dedicated integration code in a named folder, as with `supabase/` and `gmail/`. |
 | [`frontend/`](../frontend/) | Next.js, TypeScript, lint, formatting, and package configuration. Keep repository-wide editor and Git settings at the root. |
+| [`backend/`](../backend/) | Express application, runtime config, middleware, feature modules, HTTP contract, and tests. Keep its npm install and lockfile independent. |
 | [`supabase/schema.sql`](../supabase/schema.sql) and `docs/` | Database setup and engineering documentation, respectively. |
 
 As features grow, group their components, domain types, validation, and server-side rules by feature. Keep types close to their consumers and move them to a shared module only when multiple consumers need the same contract. Place feature tests near the code they verify once the test layout is approved, with cross-feature smoke tests in the agreed frontend test location. Create directories when they have a clear owner and actual content.
 
-BulkMailer currently runs as one Next.js application with Supabase. A centralized backend and isolated workers are future architecture. When approved, workers should use approved backend interfaces and share business rules through those boundaries.
+The Express service establishes the backend boundary. Existing Next.js data paths move in their approved feature phases. Future workers use authenticated backend interfaces.
 
 ## Responsibilities and imports
 
@@ -51,6 +52,13 @@ BulkMailer currently runs as one Next.js application with Supabase. A centralize
 - Treat untrusted request fields and uncertain external values as `unknown` until checked. Validate types and allowed values at runtime before use. Handle null and undefined explicitly. Use assertions only where an invariant has been established. Justify explicit `any` and keep compiler suppressions specific to a documented limitation.
 - Return actionable errors for expected rejections and handle unexpected failures with safe logging and a suitable user message. Check write results and preserve consistent state when an operation can fail partway. Keep credentials, tokens, and sensitive payloads out of user messages and logs.
 
+## REST API conventions
+
+- Version application routes under `/api/v1/`. Process liveness is `/health`. Describe routes and explicit response DTOs in [OpenAPI](../backend/openapi.yaml).
+- Validate body, path, and query fields at the route boundary when used. Apply the bounded JSON parser only to routes that accept JSON and validate each route's payload schema. Return the selected response fields inside `data`.
+- Use HTTP status and stable error codes. Reply with `error.code`, `error.message`, and the server-generated `requestId`. Use `401 UNAUTHENTICATED` for rejected credentials, `403 FORBIDDEN` for a verified caller who lacks permission when authorization endpoints are added, and `404 NOT_FOUND` for missing resources. Use `503 DEPENDENCY_UNAVAILABLE` for temporary dependency failure and `500 INTERNAL_ERROR` for unexpected failures. Keep messages safe and consistent.
+- When list endpoints arrive, define a stable order and a validated limit and cursor in each contract. Choose bounds and cursor semantics with the feature and its storage query.
+
 ## Security boundaries
 
 - Treat browser state and client-supplied identifiers as untrusted. Verify identity on the server and enforce authorization for each protected operation. Keep RLS as an independent data-access safeguard.
@@ -60,7 +68,7 @@ BulkMailer currently runs as one Next.js application with Supabase. A centralize
 ## Comments, dependencies, and formatting
 
 - Explain the reason for a non-obvious constraint, security assumption, provider limitation, business rule, or intentional compatibility exception. Record longer-lived work in the technical debt register planned for Phase 1.6.
-- Use npm and maintain [`package-lock.json`](../frontend/package-lock.json). Justify each dependency and keep upgrades scoped to the task.
+- Use npm and maintain the [frontend](../frontend/package-lock.json) and [backend](../backend/package-lock.json) lockfiles. Justify each dependency and keep upgrades scoped to the task.
 - Prettier formats the scoped files, ESLint checks code quality and framework rules, and TypeScript checks types. Use [the Prettier config](../frontend/.prettierrc.json), [the ignore file](../frontend/.prettierignore), [ESLint config](../frontend/eslint.config.mjs), [EditorConfig](../.editorconfig), and [Git attributes](../.gitattributes). Keep formatter exceptions local and document why the original behavior requires one.
 
 ## Verification

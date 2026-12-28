@@ -12,3 +12,5 @@
 | ARCH-008 | Imports mix aliases and cross-directory relative paths. | Adopt [conventions](CONVENTIONS.md) in modules touched by feature work. |
 
 All items remain open. Their scope is separate from [security remediation](SECURITY_FINDINGS.md).
+
+Phase 2 keeps the Next.js key pre-bundle guard in place and maintains equivalent key classification in the independently installable backend. The contract suite checks both against the same fixture matrix when either boundary changes. Current first-party backend TypeScript is strict, with `skipLibCheck` for the Supabase SDK's conflicting WebAuthn declaration. Revisit that setting when the SDK declaration is compatible with the compiler's WebAuthn types.

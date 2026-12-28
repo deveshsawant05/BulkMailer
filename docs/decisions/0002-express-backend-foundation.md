@@ -1,0 +1,9 @@
+# 0002 Express backend foundation
+
+Status is accepted for Phase 2. The [approved requirements](../phases/phase-2-requirements.md) record the scope. Express 5 runs as an independent npm package and a modular monolith. Next.js is the Backend for Frontend for migrated application operations. `/api/v1/` versions application routes. `/health` remains a top-level process liveness check.
+
+The Supabase SDK's `getUser(accessToken)` independently verifies every protected request against the configured project. A stateless SDK client has persistence and automatic refresh disabled. It produces a validated identity DTO containing the verified ID. This design adds an Auth network dependency to protected requests and respects provider session rejection, including expired or revoked sessions. Phase 3 can evaluate supported `getClaims` verification against the project's signing mode and session revocation requirements. [Supabase getUser](https://supabase.com/docs/reference/javascript/auth-getuser), [Supabase getClaims](https://supabase.com/docs/reference/javascript/auth-getclaims)
+
+Each service owns its runtime and compilation files. The Next.js pre-bundle Supabase key guard stays in place, with independent backend classification and a shared fixture matrix. The Next server client accepts one configured origin and one fixed route, carries only the access token from the existing cookie-scoped session, and treats the backend response as the basis for verified identity. It has no startup role for existing features.
+
+The boundary needs no database credentials or schema changes. Phase 4 owns migration of database permissions and protection against browser bypass. Existing Auth, Gmail, templates, campaigns, and dashboard paths follow the [migration map](../ARCHITECTURE.md). Production EC2, Nginx, Docker Compose, ingress controls, and authenticated worker interfaces remain planned. The local listener uses loopback by default and trusts no proxy headers.

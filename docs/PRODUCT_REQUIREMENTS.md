@@ -16,3 +16,5 @@ BulkMailer is an individual-focused SaaS for preparing and delivering personaliz
 ## Undecided requirements
 
 Pricing, quotas, attachment limits, subscription rules, and campaign state transitions require owner decisions before implementation. Consult [project status](PROJECT_STATUS.md) for verification evidence. An implemented path can still require security remediation or authenticated provider testing before release.
+
+The Phase 2 identity check is an engineering integration endpoint. No product profile screen or account-management requirements were added in this phase.
