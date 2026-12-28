@@ -13,7 +13,13 @@ export default defineConfig([
     ...eslint.configs.recommended,
     files: ["tests/**/*.cjs"],
     languageOptions: {
-      globals: { Buffer: "readonly", process: "readonly", fetch: "readonly", URL: "readonly" },
+      globals: {
+        __dirname: "readonly",
+        Buffer: "readonly",
+        process: "readonly",
+        fetch: "readonly",
+        URL: "readonly",
+      },
     },
   },
 ]);

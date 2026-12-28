@@ -38,6 +38,8 @@ export function createUserVerifier(config: Config): VerifyUser {
         const rejected =
           error.status === 401 ||
           error.status === 403 ||
+          // The Auth user endpoint uses validation_failed for a mismatched token audience.
+          (error.status === 400 && error.code === "validation_failed") ||
           isAuthSessionMissingError(error) ||
           (error.code !== undefined && REJECTED_CREDENTIAL_CODES.has(error.code));
         return { status: rejected ? "invalid" : "unavailable" };
