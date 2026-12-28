@@ -1,0 +1,4 @@
+# Reviewed historical fixed worker fallback. SEC-004 remains open for past exposure.
+9ed838b585b5fc4cae19ac02ee0744796fd035ba:worker/lib/encryption.ts:generic-api-key:3
+# Historical README command prints no secret and contains only a generator expression.
+d7a8125c71dc0a61778faa6aa8a36ab4e3fbae13:README.md:generic-api-key:26
