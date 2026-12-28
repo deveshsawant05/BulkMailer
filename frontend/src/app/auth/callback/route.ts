@@ -1,27 +1,25 @@
-import { NextResponse } from "next/server";
+import { getAuthOrigin } from "@/lib/auth/config";
+import { hasVerifiedEmail } from "@/lib/auth/provider-user";
+import { authRedirect } from "@/lib/auth/responses";
+import { parseOAuthCallback } from "@/lib/auth/routes";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
-  const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/dashboard";
+  const origin = getAuthOrigin();
+  const callback = parseOAuthCallback(new URL(request.url).searchParams);
+  const failure = () => authRedirect("/auth/error?issue=google", origin);
+  if (!origin || !callback) return failure();
 
-  if (code) {
+  try {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      const forwardedHost = request.headers.get("x-forwarded-host");
-      const isLocalEnv = process.env.NODE_ENV === "development";
-      if (isLocalEnv) {
-        return NextResponse.redirect(`${origin}${next}`);
-      } else if (forwardedHost) {
-        return NextResponse.redirect(`https://${forwardedHost}${next}`);
-      } else {
-        return NextResponse.redirect(`${origin}${next}`);
-      }
+    const { data, error } = await supabase.auth.exchangeCodeForSession(callback.code);
+    if (error || !data.session) return failure();
+    if (!hasVerifiedEmail(data.user)) {
+      await supabase.auth.signOut({ scope: "local" });
+      return failure();
     }
+    return authRedirect(callback.next, origin);
+  } catch {
+    return failure();
   }
-
-  // return the user to an error page with instructions
-  return NextResponse.redirect(`${origin}/auth/login?error=auth_callback_failed`);
 }

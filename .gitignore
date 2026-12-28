@@ -16,6 +16,7 @@
 /coverage
 /frontend/coverage/
 /frontend/.test-work/
+/supabase/.temp/
 
 # next.js
 /.next/
