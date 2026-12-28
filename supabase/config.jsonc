@@ -1,0 +1,51 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "bulkmailer-auth-local",
+  "api": { "port": 56321 },
+  "db": {
+    "port": 56322,
+    "shadow_port": 56320,
+    "major_version": 17,
+    "seed": { "enabled": false }
+  },
+  "studio": { "enabled": false },
+  "local_smtp": { "enabled": true, "port": 56324 },
+  "storage": { "enabled": false },
+  "realtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "auth": {
+    "site_url": "http://127.0.0.1:3000",
+    "additional_redirect_urls": [
+      "http://127.0.0.1:3000/auth/callback",
+      "http://127.0.0.1:3000/auth/recovery/link"
+    ],
+    "enable_signup": true,
+    "enable_anonymous_sign_ins": false,
+    "enable_manual_linking": false,
+    "minimum_password_length": 12,
+    "rate_limit": { "email_sent": 30, "sign_in_sign_ups": 30, "token_verifications": 30 },
+    "email": {
+      "enable_signup": true,
+      "enable_confirmations": true,
+      "require_current_password": true,
+      "max_frequency": "60s",
+      "otp_length": 6,
+      "otp_expiry": 600,
+      "template": {
+        "confirmation": {
+          "subject": "Verify your BulkMailer email",
+          "content_path": "./supabase/templates/signup.html"
+        },
+        "magic_link": {
+          "subject": "Your BulkMailer sign-in code",
+          "content_path": "./supabase/templates/sign-in-code.html"
+        },
+        "recovery": {
+          "subject": "Reset your BulkMailer password",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      }
+    }
+  }
+}

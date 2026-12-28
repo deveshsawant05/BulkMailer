@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reset your BulkMailer password</title></head>
+  <body style="margin:0;background:#f8f4fa;color:#231c32;font:16px/1.6 Arial,sans-serif">
+    <main style="max-width:520px;margin:24px auto;padding:24px;background:#fff;border-radius:12px">
+      <p style="margin:0;font-weight:bold;color:#542483">BulkMailer</p>
+      <h1 style="font-size:24px;line-height:1.25">Reset your password</h1>
+      <p>Use this link within 10 minutes. BulkMailer will ask you to confirm before you choose a new password.</p>
+      <p><a style="display:inline-block;background:#542483;color:#fff;padding:10px 16px;border-radius:6px" href="{{ .RedirectTo }}&amp;token_hash={{ .TokenHash }}">Continue to password reset</a></p>
+      <p>If you didn’t request a password reset, ignore this email. Keep the link private.</p>
+    </main>
+  </body>
+</html>

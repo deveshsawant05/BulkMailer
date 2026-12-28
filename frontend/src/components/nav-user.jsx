@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import Link from "next/link";
 import { BadgeCheck, Bell, ChevronsUpDown, CreditCard, LogOut, Sparkles } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -18,9 +20,28 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { logout } from "@/app/auth/login/actions";
+import { logout } from "@/app/auth/flows";
 export function NavUser({ user }) {
   const { isMobile } = useSidebar();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
+
+  async function signOutCurrentDevice() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError("");
+    const form = new FormData();
+    form.set("scope", "local");
+    try {
+      const result = await logout(form);
+      if (result.kind === "navigate") window.location.assign(result.to);
+      else if (result.kind === "error") setSignOutError(result.message);
+    } catch {
+      setSignOutError("Sign-out couldn’t be confirmed. Try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <SidebarMenu>
@@ -93,10 +114,24 @@ export function NavUser({ user }) {
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={logout}>
+            <DropdownMenuItem
+              disabled={signingOut}
+              onSelect={(event) => {
+                event.preventDefault();
+                void signOutCurrentDevice();
+              }}
+            >
               <LogOut />
-              Log out
+              {signingOut ? "Signing out…" : "Sign out"}
             </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/auth/logout-all">Sign out on all devices</Link>
+            </DropdownMenuItem>
+            {signOutError && (
+              <p role="alert" className="px-2 py-1 text-sm text-destructive">
+                {signOutError}
+              </p>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

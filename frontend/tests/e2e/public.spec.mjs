@@ -60,10 +60,12 @@ test("the public stylesheet, font, logos and favicon are served", async ({ reque
 
 test("login and signup support labelled fields and keyboard focus", async ({ page }) => {
   await page.goto("/auth/login");
-  const email = page.getByLabel("Email", { exact: true });
+  const email = page.getByLabel("Email address", { exact: true });
   await expect(email).toBeVisible();
-  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /login|log in/i }).first()).toBeVisible();
+  await expect(email).toHaveAttribute("autocomplete", "username");
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(password).toHaveAttribute("autocomplete", "current-password");
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await email.focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
@@ -77,11 +79,47 @@ test("login and signup support labelled fields and keyboard focus", async ({ pag
       );
     }),
   ).toBe(true);
-  await page.getByRole("link", { name: /sign up/i }).click();
+  await password.fill("visibly safe fixture");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide password" }).click();
+  await expect(password).toHaveAttribute("type", "password");
+  await email.fill("fixture@example.test");
+  await page.getByRole("button", { name: "Sign in with an email code" }).click();
+  await expect(email).toHaveValue("fixture@example.test");
+  await expect(password).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign in with a password" }).click();
+  await expect(password).toHaveValue("");
+  await page.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL(/\/auth\/signup$/);
-  await expect(page.getByLabel("Full Name", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Confirm Password", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /sign up|create account/i }).first()).toBeVisible();
+  await expect(page.getByLabel("First name", { exact: true })).toHaveAttribute(
+    "autocomplete",
+    "given-name",
+  );
+  await expect(page.getByLabel("Last name", { exact: true })).toHaveAttribute(
+    "autocomplete",
+    "family-name",
+  );
+  await expect(page.getByLabel("New password", { exact: true })).toHaveAttribute(
+    "autocomplete",
+    "new-password",
+  );
+  await expect(page.getByLabel("Confirm password", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
+});
+
+test("auth entry screens fit desktop and mobile viewports", async ({ page }, testInfo) => {
+  for (const width of [1240, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const route of ["login", "signup", "forgot-password", "verify", "error"]) {
+      await page.goto(`/auth/${route}`);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width + 1,
+      );
+      await page.screenshot({ path: testInfo.outputPath(`${route}-${width}.png`), fullPage: true });
+    }
+  }
 });
 
 test("landing content fits desktop and mobile viewports", async ({ page }) => {

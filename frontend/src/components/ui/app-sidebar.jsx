@@ -117,14 +117,15 @@ export function AppSidebar({ ...props }) {
   const activeUser = user
     ? {
         name:
-          user.user_metadata?.full_name ||
-          user.user_metadata?.name ||
-          user.email?.split("@")[0] ||
-          "User",
+          [user.user_metadata?.full_name, user.user_metadata?.name].find(
+            (value) => typeof value === "string" && value.trim() && value.length <= 160,
+          ) || user.email,
         email: user.email || "",
         avatar:
-          user.user_metadata?.avatar_url ||
-          `https://api.dicebear.com/7.x/initials/svg?seed=${user.email}`,
+          typeof user.user_metadata?.avatar_url === "string" &&
+          user.user_metadata.avatar_url.startsWith("https://")
+            ? user.user_metadata.avatar_url
+            : undefined,
       }
     : data.user;
 
