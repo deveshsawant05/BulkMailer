@@ -1,0 +1,53 @@
+name: Backend checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'frontend/src/lib/backend/**'
+      - 'frontend/src/lib/config/public*'
+      - 'frontend/src/lib/supabase/server.ts'
+      - 'frontend/tests/backend/**'
+      - 'frontend/tests/fixtures/next-sandbox.cjs'
+      - 'frontend/tests/fixtures/source-module.cjs'
+      - 'frontend/package*.json'
+      - '.editorconfig'
+      - '.gitattributes'
+      - '.gitignore'
+      - '.github/workflows/backend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+      - name: Production build and backend tests
+        run: npm test
+      - run: npm audit --audit-level=high
+      - run: npm ci
+        working-directory: frontend
+      - name: Verify frontend API client against the isolated backend
+        run: npm run test:backend
+        working-directory: frontend

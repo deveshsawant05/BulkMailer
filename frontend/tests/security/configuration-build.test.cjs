@@ -115,11 +115,28 @@ for (const engine of ["turbopack", "webpack"]) {
     assert.match(build.log(), /Client Component|client component|client-only/i);
   });
 
+  test(`${engine} rejects a Client Component importing the backend API client`, async (t) => {
+    const app = await sandbox();
+    t.after(() => app.close());
+    fixture(app, {
+      "page.jsx": `'use client'; import {getBackendIdentity} from '@/lib/backend/client';
+        export default function Probe(){return <button onClick={() => getBackendIdentity()}>Probe</button>;}`,
+    });
+    const build = app.launch(["build", `--${engine}`], app.publicConfig);
+    assert.equal(await finished(build), 1);
+    assert.match(build.log(), /server-only/);
+    assert.match(build.log(), /Client Component|client component|client-only/i);
+  });
+
   test(`${engine} includes public config and excludes private build and response canaries`, async (t) => {
     const app = await sandbox();
     t.after(() => app.close());
     const rejected = secretShaped();
-    const confidential = { GOOGLE_CLIENT_SECRET: marker(), ENCRYPTION_KEY: marker() };
+    const confidential = {
+      GOOGLE_CLIENT_SECRET: marker(),
+      ENCRYPTION_KEY: marker(),
+      BACKEND_BASE_URL: `https://${marker()}.invalid`,
+    };
     app.dotenv(".env", { ...app.publicConfig, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: rejected });
     app.dotenv(".env.production.local", app.publicConfig);
     const build = app.launch(["build", `--${engine}`], confidential);
