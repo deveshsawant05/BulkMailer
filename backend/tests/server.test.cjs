@@ -1,13 +1,17 @@
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
+const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { createServer } = require("node:net");
-const { resolve } = require("node:path");
+const { tmpdir } = require("node:os");
+const { join, resolve } = require("node:path");
 const { test } = require("node:test");
 
 const entry = resolve(__dirname, "../dist/server.js");
 
-function launch(t, env, windowsSignalFixture = false) {
+function launch(t, env, { windowsSignalFixture = false, dotenv = "" } = {}) {
+  const cwd = mkdtempSync(join(tmpdir(), "bulkmailer-backend-test-"));
+  if (dotenv) writeFileSync(join(cwd, ".env"), dotenv);
   // Windows Node children cannot receive a graceful signal via child.kill().
   const options = windowsSignalFixture
     ? [
@@ -16,6 +20,7 @@ function launch(t, env, windowsSignalFixture = false) {
       ]
     : [];
   const child = spawn(process.execPath, [...options, entry], {
+    cwd,
     env,
     stdio: ["ignore", "pipe", "pipe", ...(windowsSignalFixture ? ["ipc"] : [])],
     windowsHide: true,
@@ -24,6 +29,7 @@ function launch(t, env, windowsSignalFixture = false) {
   t.after(async () => {
     if (child.exitCode === null && child.signalCode === null) child.kill();
     await exited;
+    rmSync(cwd, { recursive: true });
   });
   let output = "";
   child.stdout.on("data", (chunk) => {
@@ -60,10 +66,12 @@ for (const signal of windows ? ["SIGINT"] : ["SIGINT", "SIGTERM"]) {
         t,
         {
           PORT: String(port),
-          SUPABASE_URL: "http://127.0.0.1:1",
           SUPABASE_PUBLISHABLE_KEY: "sb_publishable_synthetic_test_fixture",
         },
-        windows,
+        {
+          windowsSignalFixture: windows,
+          dotenv: "SUPABASE_URL=http://127.0.0.1:1\nPORT=0\n",
+        },
       );
       await Promise.race([
         new Promise((resolve) => {

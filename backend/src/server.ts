@@ -7,6 +7,13 @@ import { createUserVerifier } from "./modules/auth/verify-user.ts";
 const logger = createLogger();
 
 function start() {
+  try {
+    process.loadEnvFile();
+  } catch (error) {
+    if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") {
+      throw error;
+    }
+  }
   const config = readConfig(process.env);
   const app = createApp({ verifyUser: createUserVerifier(config), logger });
   const server = createServer(
