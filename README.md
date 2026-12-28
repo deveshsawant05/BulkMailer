@@ -1,5 +1,7 @@
 # BulkMailer
 
+BulkMailer is a pre-release app for building reusable email templates and preparing personalized campaigns. It supports Supabase sign-in, email verification and recovery, Google sign-in, separate Gmail sender authorization, template editing in Unlayer, campaign drafts, and basic dashboard statistics. The app is offline and public deployment is blocked by [open security findings](docs/SECURITY_FINDINGS.md). Delivery, scheduling, and the future backend and workers remain pending.
+
 ## Local setup
 
 The Next.js application lives in `frontend/`. The database setup script is [supabase/schema.sql](supabase/schema.sql).
@@ -27,3 +29,14 @@ node -e "require('node:fs').writeFileSync('.env.generated-key.local', 'ENCRYPTIO
 ```
 
 The command creates a new ignored local file without printing the key or overwriting an existing file. Privately copy the generated entry into `frontend/.env.local` and remove the temporary file once you have saved the entry.
+
+## Development and checks
+
+Use Node.js 22+ and npm. CI uses Node.js 24.15.0 with its bundled npm. From `frontend/`, run `npm run lint`, `npm run typecheck`, `npm run format:check`, and `npm test` for local checks. Use `npm run format` to rewrite formatting and `npm run build` to build with the public configuration. [Testing instructions](docs/TESTING.md) cover browser and security checks with synthetic configuration.
+
+## Repository guide
+
+- `frontend/` holds the Next.js app, npm tooling, and tests.
+- `supabase/` holds a setup script for a fresh database. Review [database requirements](docs/DATABASE.md) before applying it.
+- `docs/` holds [architecture](docs/ARCHITECTURE.md), [status](docs/PROJECT_STATUS.md), [roadmap](docs/ROADMAP.md), [conventions](docs/CONVENTIONS.md), [UI standards](docs/UI_UX.md), [technical debt](docs/TECHNICAL_DEBT.md), [security](docs/SECURITY.md), and [CI](docs/CI.md) guidance.
+- [AGENTS.md](AGENTS.md) records repository rules for coding agents. [Decision records](docs/decisions/0001-engineering-foundation.md) explain the foundation and future service boundaries.

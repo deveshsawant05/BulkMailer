@@ -78,7 +78,7 @@ Run these commands from `frontend/` using the Node.js version supported by [`pac
 | `npm run build` | Creates production build artifacts. |
 | `npm audit` | Checks the dependency tree against npm advisories. |
 
-For feature changes, verify the normal entry point and relevant failure cases. Cover authorization, account isolation, and partially completed operations when they are affected. Use synthetic data and isolated services. Automated test infrastructure and CI are planned. Report the coverage and limits of the checks actually run.
+For feature changes, verify the normal entry point and relevant failure cases. Cover authorization, account isolation, and partially completed operations when they are affected. Use synthetic data and isolated services. See the [test suites](TESTING.md) and [CI checks](CI.md). Report the coverage and limits of the checks actually run.
 
 ## Examples and deferred follow-up
 

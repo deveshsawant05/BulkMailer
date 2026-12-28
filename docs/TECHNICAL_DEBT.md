@@ -1,0 +1,14 @@
+# Technical debt
+
+| ID | Evidence and impact | Deferred work |
+| --- | --- | --- |
+| ARCH-001 | Strict TypeScript covers TypeScript modules. Existing JSX and JS are outside global `checkJs`. | Incremental migration in relevant feature phases. |
+| ARCH-002 | Authenticated-user helpers repeat across [server actions](../frontend/src/app/actions/). | Phase 3 after the backend boundary is defined. |
+| ARCH-003 | [Supabase clients](../frontend/src/lib/supabase/) omit database schema types. | Phase 4 after schema contracts stabilize. |
+| ARCH-004 | [Campaign updates](../frontend/src/app/actions/campaigns.ts) use an `any` payload. | Phase 9 alongside campaign validation and persistence review. |
+| ARCH-005 | The [Unlayer wrapper](../frontend/src/components/templates/unlayer-email-builder.jsx) leaves editor interfaces weakly typed. | Phase 6 using supported editor types. |
+| ARCH-006 | [`TemplateForm`](../frontend/src/components/templates/template-form.jsx) coordinates input, editor state, rendering, and writes. | Phase 6 when feature responsibilities are reviewed. |
+| ARCH-007 | Demo components such as the [landing map](../frontend/src/components/landing-page/world-map.tsx) have no known active route consumers. | Verify actual usage during feature cleanup. |
+| ARCH-008 | Imports mix aliases and cross-directory relative paths. | Adopt [conventions](CONVENTIONS.md) in modules touched by feature work. |
+
+All items remain open. Their scope is separate from [security remediation](SECURITY_FINDINGS.md).
