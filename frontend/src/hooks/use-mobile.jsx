@@ -1,17 +1,17 @@
-import { useSyncExternalStore } from "react"
+import { useSyncExternalStore } from "react";
 
-const MOBILE_QUERY = "(width < 768px)"
+const MOBILE_QUERY = "(width < 768px)";
 
 function subscribe(onChange) {
-  const query = window.matchMedia(MOBILE_QUERY)
-  query.addEventListener("change", onChange)
-  return () => query.removeEventListener("change", onChange)
+  const query = window.matchMedia(MOBILE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
 }
 
 function getSnapshot() {
-  return window.matchMedia(MOBILE_QUERY).matches
+  return window.matchMedia(MOBILE_QUERY).matches;
 }
 
 export function useIsMobile() {
-  return useSyncExternalStore(subscribe, getSnapshot, () => false)
+  return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }

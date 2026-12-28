@@ -1,7 +1,7 @@
 "use client";
 import React, { useRef } from "react";
 import { useScroll, useTransform, motion, MotionValue } from "framer-motion";
- 
+
 export const ContainerScroll = ({
   titleComponent,
   children,
@@ -14,7 +14,7 @@ export const ContainerScroll = ({
     target: containerRef,
   });
   const [isMobile, setIsMobile] = React.useState(false);
- 
+
   React.useEffect(() => {
     const checkMobile = () => {
       setIsMobile(window.innerWidth <= 768);
@@ -25,11 +25,10 @@ export const ContainerScroll = ({
       window.removeEventListener("resize", checkMobile);
     };
   }, []);
- 
+
   const scaleDimensions = () => {
     return isMobile ? [0.7, 0.9] : [1.05, 1];
   };
- 
 
   const rotate = useTransform(scrollYProgress, [0, 1], [30, 0]);
   const scale = useTransform(scrollYProgress, [0, 0], scaleDimensions());
@@ -54,7 +53,7 @@ export const ContainerScroll = ({
     </div>
   );
 };
- 
+
 export const Header = ({ translate, titleComponent }: any) => {
   return (
     <motion.div
@@ -67,7 +66,7 @@ export const Header = ({ translate, titleComponent }: any) => {
     </motion.div>
   );
 };
- 
+
 export const Card = ({
   rotate,
   scale,

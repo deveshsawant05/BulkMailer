@@ -1,4 +1,4 @@
-"use client"
+"use client";
 import React from "react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -11,11 +11,9 @@ export function FeaturesSectionDemo() {
   const features = [
     {
       title: "Automated Email Campaigns",
-      description:
-        "Create and send automated email campaigns to your subscribers with ease.",
+      description: "Create and send automated email campaigns to your subscribers with ease.",
       skeleton: <SkeletonOne />,
-      className:
-        "col-span-1 lg:col-span-4 border-b lg:border-r dark:border-neutral-800",
+      className: "col-span-1 lg:col-span-4 border-b lg:border-r dark:border-neutral-800",
     },
     {
       title: "Personalized Templates",
@@ -26,11 +24,9 @@ export function FeaturesSectionDemo() {
     },
     {
       title: "Custom Attachments",
-      description:
-        "Send custom attachments to each recipient to enhance your email campaigns.",
+      description: "Send custom attachments to each recipient to enhance your email campaigns.",
       skeleton: <SkeletonThree />,
-      className:
-        "col-span-1 lg:col-span-3 lg:border-r dark:border-neutral-800",
+      className: "col-span-1 lg:col-span-3 lg:border-r dark:border-neutral-800",
     },
     {
       title: "Dynamic Variables",
@@ -48,8 +44,8 @@ export function FeaturesSectionDemo() {
         </h4>
 
         <p className="text-sm lg:text-base max-w-2xl my-4 mx-auto text-neutral-500 text-center font-normal dark:text-neutral-300">
-          From automated campaigns to detailed analytics, BulkMailer has
-          everything you need to manage your email marketing effectively.
+          From automated campaigns to detailed analytics, BulkMailer has everything you need to
+          manage your email marketing effectively.
         </p>
       </div>
 
@@ -75,11 +71,7 @@ const FeatureCard = ({
   children?: React.ReactNode;
   className?: string;
 }) => {
-  return (
-    <div className={cn(`p-4 sm:p-8 relative overflow-hidden`, className)}>
-      {children}
-    </div>
-  );
+  return <div className={cn(`p-4 sm:p-8 relative overflow-hidden`, className)}>{children}</div>;
 };
 
 const FeatureTitle = ({ children }: { children?: React.ReactNode }) => {
@@ -96,7 +88,7 @@ const FeatureDescription = ({ children }: { children?: React.ReactNode }) => {
       className={cn(
         "text-sm md:text-base  max-w-4xl text-left mx-auto",
         "text-neutral-500 text-center font-normal dark:text-neutral-300",
-        "text-left max-w-sm mx-0 md:text-sm my-2"
+        "text-left max-w-sm mx-0 md:text-sm my-2",
       )}
     >
       {children}
@@ -175,11 +167,10 @@ export const SkeletonTwo = () => {
       </div>
     </Link>
   );
-}
+};
 
 export const SkeletonFour = () => {
   return (
-    <div className="h-60 md:h-60  flex flex-col items-center relative bg-transparent dark:bg-transparent mt-10">
-    </div>
+    <div className="h-60 md:h-60  flex flex-col items-center relative bg-transparent dark:bg-transparent mt-10"></div>
   );
 };

@@ -1,12 +1,8 @@
-"use client"
+"use client";
 
 import { ChevronRight } from "lucide-react";
 
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -17,22 +13,20 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   useSidebar,
-} from "@/components/ui/sidebar"
+} from "@/components/ui/sidebar";
 
-export function NavMain({
-  items
-}) {
+export function NavMain({ items }) {
   const { state, setOpen } = useSidebar();
 
   return (
-    (<SidebarGroup>
+    <SidebarGroup>
       <SidebarGroupLabel>BulkMailer</SidebarGroupLabel>
       <SidebarMenu>
         {items.map((item) => {
           if (!item.items || item.items.length === 0) {
             return (
               <SidebarMenuItem key={item.title}>
-                <SidebarMenuButton 
+                <SidebarMenuButton
                   tooltip={item.title}
                   asChild
                   onClick={() => {
@@ -47,16 +41,17 @@ export function NavMain({
               </SidebarMenuItem>
             );
           }
-          
+
           return (
             <Collapsible
               key={item.title}
               asChild
               defaultOpen={item.isActive}
-              className="group/collapsible">
+              className="group/collapsible"
+            >
               <SidebarMenuItem>
                 <CollapsibleTrigger asChild>
-                  <SidebarMenuButton 
+                  <SidebarMenuButton
                     tooltip={item.title}
                     onClick={() => {
                       if (state === "collapsed") {
@@ -66,8 +61,7 @@ export function NavMain({
                   >
                     {item.icon && <item.icon />}
                     <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
-                    <ChevronRight
-                      className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 group-data-[collapsible=icon]:hidden" />
+                    <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 group-data-[collapsible=icon]:hidden" />
                   </SidebarMenuButton>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
@@ -88,6 +82,6 @@ export function NavMain({
           );
         })}
       </SidebarMenu>
-    </SidebarGroup>)
+    </SidebarGroup>
   );
 }

@@ -1,7 +1,7 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import Image from "next/image"
+import * as React from "react";
+import Image from "next/image";
 import {
   Mail,
   Settings,
@@ -13,19 +13,19 @@ import {
   GalleryVerticalEnd,
   Map,
   PieChart,
-} from "lucide-react"
+} from "lucide-react";
 
-import { NavMain } from "@/components/nav-main"
-import { NavUser } from "@/components/nav-user"
-import { TeamSwitcher } from "@/components/team-switcher"
+import { NavMain } from "@/components/nav-main";
+import { NavUser } from "@/components/nav-user";
+import { TeamSwitcher } from "@/components/team-switcher";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
   SidebarRail,
-} from "@/components/ui/sidebar"
-import useCheckSession from "@/hooks/check-session"
+} from "@/components/ui/sidebar";
+import useCheckSession from "@/hooks/check-session";
 
 // This is sample data.
 const data = {
@@ -37,7 +37,9 @@ const data = {
   teams: [
     {
       name: "BulkMailer",
-      logo : ()=>{return <BulkMailerSvg />},
+      logo: () => {
+        return <BulkMailerSvg />;
+      },
     },
   ],
   navMain: [
@@ -107,16 +109,24 @@ const data = {
       ],
     },
   ],
-}
+};
 
 export function AppSidebar({ ...props }) {
   const { user } = useCheckSession();
 
-  const activeUser = user ? {
-    name: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || "User",
-    email: user.email || "",
-    avatar: user.user_metadata?.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${user.email}`,
-  } : data.user;
+  const activeUser = user
+    ? {
+        name:
+          user.user_metadata?.full_name ||
+          user.user_metadata?.name ||
+          user.email?.split("@")[0] ||
+          "User",
+        email: user.email || "",
+        avatar:
+          user.user_metadata?.avatar_url ||
+          `https://api.dicebear.com/7.x/initials/svg?seed=${user.email}`,
+      }
+    : data.user;
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -131,11 +141,9 @@ export function AppSidebar({ ...props }) {
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
-  )
+  );
 }
 
 function BulkMailerSvg() {
-  return (
-    <Image src="/BulkMailer.svg" alt="BulkMailer Logo" width={24} height={24} />
-  )
+  return <Image src="/BulkMailer.svg" alt="BulkMailer Logo" width={24} height={24} />;
 }

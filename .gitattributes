@@ -1,0 +1,13 @@
+frontend/src/**/*.js text eol=lf
+frontend/src/**/*.jsx text eol=lf
+frontend/src/**/*.ts text eol=lf
+frontend/src/**/*.tsx text eol=lf
+frontend/src/**/*.css text eol=lf
+frontend/.prettierrc.json text eol=lf
+frontend/.prettierignore text eol=lf
+frontend/components.json text eol=lf
+frontend/eslint.config.mjs text eol=lf
+frontend/next.config.mjs text eol=lf
+frontend/package.json text eol=lf
+frontend/postcss.config.mjs text eol=lf
+frontend/tsconfig.json text eol=lf

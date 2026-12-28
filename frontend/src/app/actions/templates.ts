@@ -65,8 +65,7 @@ export async function createTemplate(input: TemplateInput) {
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error ? error.message : "Failed to create template.",
+      error: error instanceof Error ? error.message : "Failed to create template.",
     };
   }
 }
@@ -78,7 +77,7 @@ export async function getTemplates() {
     const { data, error } = await supabase
       .from("templates")
       .select(
-        "id, user_id, name, description, subject_template, body_template, created_at, updated_at"
+        "id, user_id, name, description, subject_template, body_template, created_at, updated_at",
       )
       .eq("user_id", userId)
       .order("updated_at", { ascending: false });
@@ -92,8 +91,7 @@ export async function getTemplates() {
     return {
       success: false,
       data: [],
-      error:
-        error instanceof Error ? error.message : "Failed to load templates.",
+      error: error instanceof Error ? error.message : "Failed to load templates.",
     };
   }
 }
@@ -105,7 +103,7 @@ export async function getTemplateById(id: string) {
     const { data, error } = await supabase
       .from("templates")
       .select(
-        "id, user_id, name, description, subject_template, body_template, created_at, updated_at"
+        "id, user_id, name, description, subject_template, body_template, created_at, updated_at",
       )
       .eq("id", id)
       .eq("user_id", userId)
@@ -120,8 +118,7 @@ export async function getTemplateById(id: string) {
     return {
       success: false,
       data: null,
-      error:
-        error instanceof Error ? error.message : "Failed to load template.",
+      error: error instanceof Error ? error.message : "Failed to load template.",
     };
   }
 }
@@ -157,8 +154,7 @@ export async function updateTemplate(id: string, input: TemplateInput) {
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error ? error.message : "Failed to update template.",
+      error: error instanceof Error ? error.message : "Failed to update template.",
     };
   }
 }
@@ -167,11 +163,7 @@ export async function deleteTemplate(id: string) {
   try {
     const { supabase, userId } = await getAuthenticatedUserId();
 
-    const { error } = await supabase
-      .from("templates")
-      .delete()
-      .eq("id", id)
-      .eq("user_id", userId);
+    const { error } = await supabase.from("templates").delete().eq("id", id).eq("user_id", userId);
 
     if (error) {
       return { success: false, error: error.message };
@@ -183,8 +175,7 @@ export async function deleteTemplate(id: string) {
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error ? error.message : "Failed to delete template.",
+      error: error instanceof Error ? error.message : "Failed to delete template.",
     };
   }
 }

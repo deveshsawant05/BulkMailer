@@ -3,15 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  Loader2,
-  Save,
-  Mail,
-  Users,
-  Sparkles,
-  Plug
-} from "lucide-react";
+import { ArrowLeft, Loader2, Save, Mail, Users, Sparkles, Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,7 +22,7 @@ export default function CreateCampaignPage() {
   const [templates, setTemplates] = useState([]);
   const [gmailConnections, setGmailConnections] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
-  
+
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [templateId, setTemplateId] = useState("");
@@ -39,10 +31,12 @@ export default function CreateCampaignPage() {
   const [bodyTemplate, setBodyTemplate] = useState("");
   const [recipients, setRecipients] = useState("");
 
-  const recipientCount = new Set(recipients
-    .split(",")
-    .map((e) => e.trim())
-    .filter(Boolean)).size;
+  const recipientCount = new Set(
+    recipients
+      .split(",")
+      .map((e) => e.trim())
+      .filter(Boolean),
+  ).size;
 
   useEffect(() => {
     if (!user) return;
@@ -50,7 +44,7 @@ export default function CreateCampaignPage() {
     async function loadData() {
       setLoadingData(true);
       const supabase = createClient();
-      
+
       // Load templates
       const { data: templateData } = await supabase
         .from("templates")
@@ -235,7 +229,8 @@ export default function CreateCampaignPage() {
                 </div>
                 {gmailConnections.length === 0 && (
                   <p className="text-xs text-amber-600 mt-1">
-                    No connected accounts found. You must connect a Gmail account before creating a campaign.
+                    No connected accounts found. You must connect a Gmail account before creating a
+                    campaign.
                   </p>
                 )}
               </div>
@@ -284,9 +279,7 @@ export default function CreateCampaignPage() {
                 <div className="w-6 h-6 rounded-lg bg-emerald-600 flex items-center justify-center">
                   <Users className="w-3 h-3 text-white" />
                 </div>
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
-                  Recipients
-                </h2>
+                <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">Recipients</h2>
               </div>
               <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">
                 {recipientCount} recipients
@@ -313,7 +306,11 @@ export default function CreateCampaignPage() {
               onClick={handleSave}
               className="h-10 px-5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium shadow-sm shadow-blue-600/20 gap-2 transition-all"
             >
-              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {isSaving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
               Save as Draft
             </Button>
           </div>

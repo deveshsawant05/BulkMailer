@@ -4,12 +4,13 @@ import { google } from "googleapis";
 export async function GET() {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI || "http://localhost:3000/api/auth/gmail/callback";
+  const redirectUri =
+    process.env.GOOGLE_REDIRECT_URI || "http://localhost:3000/api/auth/gmail/callback";
 
   if (!clientId || !clientSecret) {
     return NextResponse.json(
       { error: "Google OAuth credentials not configured." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 
@@ -19,7 +20,7 @@ export async function GET() {
     "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/userinfo.email",
-    "https://www.googleapis.com/auth/userinfo.profile"
+    "https://www.googleapis.com/auth/userinfo.profile",
   ];
 
   const authUrl = oauth2Client.generateAuthUrl({

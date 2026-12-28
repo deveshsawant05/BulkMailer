@@ -3,11 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-export const FlipWords = ({
-  words,
-  duration = 3000,
-  className
-}) => {
+export const FlipWords = ({ words, duration = 3000, className }) => {
   const [currentWord, setCurrentWord] = useState(words[0]);
   const [isAnimating, setIsAnimating] = useState(false);
   const [mountKey, setMountKey] = useState(0);
@@ -15,7 +11,7 @@ export const FlipWords = ({
   // Force reset framer-motion and local state when page is restored from bfcache
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMountKey(prev => prev + 1);
+    setMountKey((prev) => prev + 1);
     setIsAnimating(false);
   }, []);
 
@@ -36,11 +32,12 @@ export const FlipWords = ({
   }, [isAnimating, duration, startAnimation]);
 
   return (
-    (<AnimatePresence
+    <AnimatePresence
       key={mountKey}
       onExitComplete={() => {
         setIsAnimating(false);
-      }}>
+      }}
+    >
       <motion.div
         initial={{
           opacity: 0,
@@ -65,9 +62,10 @@ export const FlipWords = ({
         }}
         className={cn(
           "z-10 inline-block relative text-left text-neutral-900 dark:text-neutral-100 px-2",
-          className
+          className,
         )}
-        key={currentWord}>
+        key={currentWord}
+      >
         {/* edit suggested by Sajal: https://x.com/DewanganSajal */}
         {currentWord.split(" ").map((word, wordIndex) => (
           <motion.span
@@ -78,7 +76,8 @@ export const FlipWords = ({
               delay: wordIndex * 0.3,
               duration: 0.3,
             }}
-            className="inline-block whitespace-nowrap">
+            className="inline-block whitespace-nowrap"
+          >
             {word.split("").map((letter, letterIndex) => (
               <motion.span
                 key={word + letterIndex}
@@ -88,7 +87,8 @@ export const FlipWords = ({
                   delay: wordIndex * 0.3 + letterIndex * 0.05,
                   duration: 0.2,
                 }}
-                className="inline-block">
+                className="inline-block"
+              >
                 {letter}
               </motion.span>
             ))}
@@ -96,6 +96,6 @@ export const FlipWords = ({
           </motion.span>
         ))}
       </motion.div>
-    </AnimatePresence>)
+    </AnimatePresence>
   );
 };

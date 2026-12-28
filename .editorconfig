@@ -1,0 +1,17 @@
+root = true
+
+[frontend/src/**.{js,jsx,ts,tsx,css}]
+charset = utf-8
+indent_style = space
+indent_size = 2
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[frontend/{.prettierrc.json,components.json,eslint.config.mjs,next.config.mjs,package.json,postcss.config.mjs,tsconfig.json}]
+charset = utf-8
+indent_style = space
+indent_size = 2
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true

@@ -13,24 +13,34 @@ export function TemplateGallery({ premadeTemplates }) {
   const visibleTemplates = isExpanded ? premadeTemplates : premadeTemplates.slice(0, 5);
 
   return (
-    <motion.div layout className="bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 transition-colors duration-300 overflow-hidden">
+    <motion.div
+      layout
+      className="bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 transition-colors duration-300 overflow-hidden"
+    >
       <div className="max-w-7xl mx-auto px-8 py-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             Start a new template
           </h2>
-          <Button 
-            variant="ghost" 
-            size="sm" 
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => setIsExpanded(!isExpanded)}
             className="text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 h-8"
           >
             Template gallery
-            {isExpanded ? <ChevronUp className="w-4 h-4 ml-1.5" /> : <ChevronDown className="w-4 h-4 ml-1.5" />}
+            {isExpanded ? (
+              <ChevronUp className="w-4 h-4 ml-1.5" />
+            ) : (
+              <ChevronDown className="w-4 h-4 ml-1.5" />
+            )}
           </Button>
         </div>
-        
-        <motion.div layout className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+
+        <motion.div
+          layout
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4"
+        >
           {/* Blank Canvas */}
           <motion.div layout>
             <Link
@@ -41,7 +51,9 @@ export function TemplateGallery({ premadeTemplates }) {
                 <Plus className="w-10 h-10 text-blue-500 dark:text-blue-400" strokeWidth={1} />
               </div>
               <div className="w-full mt-1">
-                <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 leading-tight">Blank</p>
+                <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 leading-tight">
+                  Blank
+                </p>
               </div>
             </Link>
           </motion.div>
@@ -67,7 +79,9 @@ export function TemplateGallery({ premadeTemplates }) {
                     </div>
                   </div>
                   <div className="w-full mt-1">
-                    <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 leading-tight truncate">{tpl.name}</p>
+                    <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 leading-tight truncate">
+                      {tpl.name}
+                    </p>
                   </div>
                 </Link>
               </motion.div>

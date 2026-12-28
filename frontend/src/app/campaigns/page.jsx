@@ -16,12 +16,18 @@ function formatDate(value) {
 }
 
 const statusStyles = {
-  DRAFT: "bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700",
-  QUEUED: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800",
-  PROCESSING: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800",
-  COMPLETED: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800",
-  FAILED: "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800",
-  PAUSED: "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-800",
+  DRAFT:
+    "bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700",
+  QUEUED:
+    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800",
+  PROCESSING:
+    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800",
+  COMPLETED:
+    "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800",
+  FAILED:
+    "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800",
+  PAUSED:
+    "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-800",
 };
 
 export default async function CampaignsPage() {
@@ -31,7 +37,6 @@ export default async function CampaignsPage() {
   return (
     <Sidebar>
       <main className="flex-1 min-h-screen bg-[#f8f9fc] dark:bg-zinc-950">
-
         {/* ─── Google Docs Style Header (Start a new campaign) ─── */}
         <div className="bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800">
           <div className="max-w-7xl mx-auto px-8 py-6">
@@ -40,7 +45,7 @@ export default async function CampaignsPage() {
                 Start a new campaign
               </h2>
             </div>
-            
+
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
               {/* Blank Campaign */}
               <Link
@@ -51,7 +56,9 @@ export default async function CampaignsPage() {
                   <Plus className="w-10 h-10 text-blue-500 dark:text-blue-400" />
                 </div>
                 <div className="w-full">
-                  <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 leading-tight">Blank Campaign</p>
+                  <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 leading-tight">
+                    Blank Campaign
+                  </p>
                 </div>
               </Link>
             </div>
@@ -61,9 +68,9 @@ export default async function CampaignsPage() {
         {/* ─── Recent Campaigns ─── */}
         <div className="max-w-7xl mx-auto px-8 py-8">
           <div className="flex items-center justify-between mb-4">
-             <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Recent campaigns
-             </h2>
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Recent campaigns
+            </h2>
           </div>
 
           {!result.success ? (
@@ -90,16 +97,14 @@ export default async function CampaignsPage() {
             <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm">
               {/* Table Header */}
               <div className="grid grid-cols-[2fr_1.5fr_1fr_1fr_1fr_auto] gap-4 px-6 py-3 bg-zinc-50 dark:bg-zinc-800/50 border-b border-zinc-200 dark:border-zinc-800">
-                {["Campaign", "Template", "Status", "Recipients", "Updated", ""].map(
-                  (h, i) => (
-                    <div
-                      key={i}
-                      className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider"
-                    >
-                      {h}
-                    </div>
-                  )
-                )}
+                {["Campaign", "Template", "Status", "Recipients", "Updated", ""].map((h, i) => (
+                  <div
+                    key={i}
+                    className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider"
+                  >
+                    {h}
+                  </div>
+                ))}
               </div>
 
               {/* Table Rows */}
@@ -111,9 +116,7 @@ export default async function CampaignsPage() {
                   <div
                     key={campaign.id}
                     className={`grid grid-cols-[2fr_1.5fr_1fr_1fr_1fr_auto] gap-4 px-6 py-4 items-center group transition-colors hover:bg-blue-50/40 dark:hover:bg-blue-900/10 ${
-                      idx !== 0
-                        ? "border-t border-zinc-100 dark:border-zinc-800"
-                        : ""
+                      idx !== 0 ? "border-t border-zinc-100 dark:border-zinc-800" : ""
                     }`}
                   >
                     {/* Name */}

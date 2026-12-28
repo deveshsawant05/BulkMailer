@@ -25,7 +25,7 @@ export async function signup(formData: FormData) {
     }
 
     revalidatePath("/", "layout");
-    return {success :true , error: null};
+    return { success: true, error: null };
   } catch (err) {
     console.error("Unexpected error during Sign Up:", err);
     return {

@@ -1,10 +1,4 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Sidebar from "@/components/global/sidebar";
 import { getDashboardStats } from "@/app/actions/dashboard";
@@ -12,7 +6,12 @@ import { Megaphone, Users, Activity, CheckCircle } from "lucide-react";
 
 export default async function AnalyticsPage() {
   const statsResult = await getDashboardStats();
-  const stats = statsResult.data || { totalCampaigns: 0, activeCampaigns: 0, totalTemplates: 0, totalRecipients: 0 };
+  const stats = statsResult.data || {
+    totalCampaigns: 0,
+    activeCampaigns: 0,
+    totalTemplates: 0,
+    totalRecipients: 0,
+  };
 
   return (
     <Sidebar>
@@ -32,7 +31,9 @@ export default async function AnalyticsPage() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">Total Sent</span>
+                <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
+                  Total Sent
+                </span>
                 <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
                   <Megaphone className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 </div>
@@ -47,27 +48,35 @@ export default async function AnalyticsPage() {
 
             <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">Active Campaigns</span>
+                <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
+                  Active Campaigns
+                </span>
                 <div className="w-8 h-8 rounded-full bg-indigo-50 dark:bg-indigo-900/20 flex items-center justify-center">
                   <Activity className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                 </div>
               </div>
               <div className="mt-4">
-                <span className="text-3xl font-bold text-zinc-900 dark:text-white">{stats.activeCampaigns}</span>
+                <span className="text-3xl font-bold text-zinc-900 dark:text-white">
+                  {stats.activeCampaigns}
+                </span>
                 <p className="text-xs text-zinc-500 mt-1">Currently running</p>
               </div>
             </div>
 
             <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">Avg. Campaign Size</span>
+                <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
+                  Avg. Campaign Size
+                </span>
                 <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center">
                   <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 </div>
               </div>
               <div className="mt-4">
                 <span className="text-3xl font-bold text-zinc-900 dark:text-white">
-                  {stats.totalCampaigns > 0 ? Math.round(stats.totalRecipients / stats.totalCampaigns).toLocaleString() : 0}
+                  {stats.totalCampaigns > 0
+                    ? Math.round(stats.totalRecipients / stats.totalCampaigns).toLocaleString()
+                    : 0}
                 </span>
                 <p className="text-xs text-zinc-500 mt-1">Recipients per campaign</p>
               </div>
@@ -75,7 +84,9 @@ export default async function AnalyticsPage() {
 
             <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">Send Success Rate</span>
+                <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
+                  Send Success Rate
+                </span>
                 <div className="w-8 h-8 rounded-full bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center">
                   <CheckCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 </div>
@@ -104,7 +115,8 @@ export default async function AnalyticsPage() {
                     Data visualization in progress
                   </h3>
                   <p className="text-sm text-zinc-500 mt-2 max-w-sm mx-auto">
-                    We are currently building out the detailed chart components to provide you with in-depth insights into your email campaigns. Check back soon.
+                    We are currently building out the detailed chart components to provide you with
+                    in-depth insights into your email campaigns. Check back soon.
                   </p>
                 </div>
               </CardContent>

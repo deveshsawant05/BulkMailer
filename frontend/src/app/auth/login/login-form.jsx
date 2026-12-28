@@ -3,13 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { login, signInWithGoogle } from "./actions";
@@ -18,8 +12,7 @@ import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { PrimaryLoader, ButtonLoader } from "@/components/global/loader";
 
-
-export function LoginForm({ className, setVerificationRequired,setVerifyEmail,...props }) {
+export function LoginForm({ className, setVerificationRequired, setVerifyEmail, ...props }) {
   const [loginLoading, setLoginLoading] = useState(false);
   const router = useRouter();
   const supabase = createClient();
@@ -32,7 +25,7 @@ export function LoginForm({ className, setVerificationRequired,setVerifyEmail,..
         const {
           data: { session },
         } = await supabase.auth.getSession();
-        
+
         if (!isMounted) return;
 
         if (session) {
@@ -53,31 +46,30 @@ export function LoginForm({ className, setVerificationRequired,setVerifyEmail,..
   }, [router, supabase]);
 
   const [loginError, setLoginError] = useState(null);
-const handleSubmit = async (e) => {
-  e.preventDefault();
-  setLoginLoading(true);
-  setLoginError(null);
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoginLoading(true);
+    setLoginError(null);
 
-  const email = e.target.email.value;
-  const password = e.target.password.value;
-  const formData = new FormData();
-  formData.append("email", email);
-  formData.append("password", password);
+    const email = e.target.email.value;
+    const password = e.target.password.value;
+    const formData = new FormData();
+    formData.append("email", email);
+    formData.append("password", password);
 
-  const result = await login(formData); // Only handle result if no redirect
+    const result = await login(formData); // Only handle result if no redirect
 
-  setLoginLoading(false);
+    setLoginLoading(false);
 
-  if (result?.success === false) {
-    if (result.error === "Email not confirmed") {
-      setVerifyEmail(email);
-      setVerificationRequired(true);
-      return;
+    if (result?.success === false) {
+      if (result.error === "Email not confirmed") {
+        setVerifyEmail(email);
+        setVerificationRequired(true);
+        return;
+      }
+      setLoginError(result.error);
     }
-    setLoginError(result.error);
-  }
-};
-
+  };
 
   const handleGoogleLogin = async () => {
     await supabase.auth.signInWithOAuth({
@@ -93,19 +85,13 @@ const handleSubmit = async (e) => {
       <Card>
         <CardHeader className="text-center">
           <CardTitle className="text-xl">Welcome back</CardTitle>
-          <CardDescription>
-            Login with your Google account
-          </CardDescription>
+          <CardDescription>Login with your Google account</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-6">
             <div className="grid gap-6">
               <div className="flex flex-col gap-4">
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={handleGoogleLogin}
-                >
+                <Button variant="outline" className="w-full" onClick={handleGoogleLogin}>
                   <Image
                     src="/google.svg"
                     alt="Google Logo"
@@ -125,18 +111,9 @@ const handleSubmit = async (e) => {
               </div>
               <div className="grid gap-6">
                 <div className="grid gap-2">
-                  {loginError && (
-                    <p className="text-red-500 text-sm text-center">
-                      {loginError}
-                    </p>
-                  )}
+                  {loginError && <p className="text-red-500 text-sm text-center">{loginError}</p>}
                   <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="example@email.com"
-                    required
-                  />
+                  <Input id="email" type="email" placeholder="example@email.com" required />
                 </div>
                 <div className="grid gap-2">
                   <div className="flex items-center">
@@ -160,7 +137,14 @@ const handleSubmit = async (e) => {
                   type="submit"
                   className="w-full bg-black text-white hover:bg-[var(--primary)] animation duration-500"
                 >
-                  {loginLoading ? <div className="flex no-wrap">Logging In<ButtonLoader /></div> : "Login"}
+                  {loginLoading ? (
+                    <div className="flex no-wrap">
+                      Logging In
+                      <ButtonLoader />
+                    </div>
+                  ) : (
+                    "Login"
+                  )}
                 </Button>
               </div>
               <div className="text-center text-sm">

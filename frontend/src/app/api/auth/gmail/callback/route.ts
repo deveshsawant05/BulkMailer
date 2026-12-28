@@ -18,7 +18,8 @@ export async function GET(request: Request) {
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI || "http://localhost:3000/api/auth/gmail/callback";
+  const redirectUri =
+    process.env.GOOGLE_REDIRECT_URI || "http://localhost:3000/api/auth/gmail/callback";
 
   if (!clientId || !clientSecret) {
     return NextResponse.redirect(new URL("/settings?error=missing_credentials", request.url));
@@ -26,7 +27,10 @@ export async function GET(request: Request) {
 
   try {
     const supabase = await createClient();
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
 
     if (userError || !user) {
       return NextResponse.redirect(new URL("/auth/login?redirect=/settings", request.url));
@@ -34,7 +38,7 @@ export async function GET(request: Request) {
 
     const oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri);
     const { tokens } = await oauth2Client.getToken(code);
-    
+
     oauth2Client.setCredentials(tokens);
 
     // Get user info to get the email address
@@ -79,7 +83,6 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.redirect(new URL("/settings?success=gmail_connected", request.url));
-
   } catch (err) {
     console.error("OAuth callback error:", err);
     return NextResponse.redirect(new URL("/settings?error=oauth_failed", request.url));

@@ -16,7 +16,7 @@ import { Suspense } from "react";
 function SettingsPageContent() {
   const searchParams = useSearchParams();
   const { loading, user } = useCheckSession();
-  
+
   const [connections, setConnections] = useState([]);
   const [loadingConnections, setLoadingConnections] = useState(true);
 
@@ -25,7 +25,7 @@ function SettingsPageContent() {
 
   useEffect(() => {
     if (!user) return;
-    
+
     async function fetchConnections() {
       setLoadingConnections(true);
       const result = await getGmailConnections();
@@ -66,7 +66,6 @@ function SettingsPageContent() {
         </div>
 
         <div className="max-w-4xl mx-auto px-8 py-8 space-y-6">
-          
           {error && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
@@ -76,7 +75,11 @@ function SettingsPageContent() {
                 {error === "missing_credentials" && "System is missing Google OAuth credentials."}
                 {error === "db_error" && "Failed to save the connection to the database."}
                 {error === "oauth_failed" && "Failed to authenticate with Google."}
-                {error !== "no_code" && error !== "missing_credentials" && error !== "db_error" && error !== "oauth_failed" && error}
+                {error !== "no_code" &&
+                  error !== "missing_credentials" &&
+                  error !== "db_error" &&
+                  error !== "oauth_failed" &&
+                  error}
               </AlertDescription>
             </Alert>
           )}
@@ -85,9 +88,7 @@ function SettingsPageContent() {
             <Alert className="border-emerald-200 bg-emerald-50 text-emerald-800">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               <AlertTitle>Success</AlertTitle>
-              <AlertDescription>
-                Gmail account connected successfully.
-              </AlertDescription>
+              <AlertDescription>Gmail account connected successfully.</AlertDescription>
             </Alert>
           )}
 
@@ -103,7 +104,10 @@ function SettingsPageContent() {
                 {connections.length > 0 ? (
                   <div className="grid gap-4">
                     {connections.map((conn) => (
-                      <div key={conn.id} className="flex items-center justify-between p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+                      <div
+                        key={conn.id}
+                        className="flex items-center justify-between p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
+                      >
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
                             <Mail className="w-5 h-5 text-blue-600 dark:text-blue-400" />
@@ -115,7 +119,11 @@ function SettingsPageContent() {
                             <p className="text-xs text-zinc-500">Connected via Gmail</p>
                           </div>
                         </div>
-                        <Button variant="outline" size="sm" className="h-8 text-xs text-red-600 hover:text-red-700 hover:bg-red-50 border-zinc-200">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs text-red-600 hover:text-red-700 hover:bg-red-50 border-zinc-200"
+                        >
                           Disconnect
                         </Button>
                       </div>
@@ -128,7 +136,10 @@ function SettingsPageContent() {
                 )}
 
                 <div className="flex justify-start pt-2">
-                  <Button asChild className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm gap-2">
+                  <Button
+                    asChild
+                    className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm gap-2"
+                  >
                     <a href="/api/auth/gmail">
                       <Plus className="w-4 h-4" />
                       Connect Gmail Account

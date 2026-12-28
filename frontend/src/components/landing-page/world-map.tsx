@@ -23,9 +23,9 @@ export function WorldMapComponent() {
           </span>
         </p>
         <p className="text-sm md:text-lg text-neutral-500 max-w-2xl mx-auto py-4">
-          With BulkMailer, connect effortlessly with clients and colleagues around the globe. 
-          Experience seamless communication and expand your reach beyond borders. 
-          Perfect for businesses and professionals aiming to stay connected worldwide.
+          With BulkMailer, connect effortlessly with clients and colleagues around the globe.
+          Experience seamless communication and expand your reach beyond borders. Perfect for
+          businesses and professionals aiming to stay connected worldwide.
         </p>
       </div>
       <WorldMap

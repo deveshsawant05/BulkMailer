@@ -16,7 +16,10 @@ type CampaignInput = {
 
 async function getAuthenticatedUserId() {
   const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
 
   if (error || !user) {
     throw new Error("You must be signed in to manage campaigns.");
@@ -61,23 +64,27 @@ export async function createCampaign(input: CampaignInput) {
   try {
     const { supabase } = await getAuthenticatedUserId();
 
-    if (!input.name || !input.subject_template || !input.gmail_connection_id || !input.body_template) {
+    if (
+      !input.name ||
+      !input.subject_template ||
+      !input.gmail_connection_id ||
+      !input.body_template
+    ) {
       return {
         success: false,
         error: "Campaign name, subject, body, and sender account are required.",
       };
     }
 
-    const { data: campaign, error: campaignError } = await supabase
-      .rpc("create_campaign_draft", {
-        campaign_name: input.name,
-        campaign_description: input.description ?? "",
-        selected_template_id: input.template_id || null,
-        sender_id: input.gmail_connection_id,
-        subject: input.subject_template,
-        body: input.body_template,
-        recipients: parseRecipients(input.recipients),
-      });
+    const { data: campaign, error: campaignError } = await supabase.rpc("create_campaign_draft", {
+      campaign_name: input.name,
+      campaign_description: input.description ?? "",
+      selected_template_id: input.template_id || null,
+      sender_id: input.gmail_connection_id,
+      subject: input.subject_template,
+      body: input.body_template,
+      recipients: parseRecipients(input.recipients),
+    });
 
     if (campaignError) {
       return { success: false, error: campaignError.message };
@@ -165,13 +172,13 @@ export async function updateCampaign(id: string, input: CampaignInput) {
     if (input.body_template) payload.body_template = input.body_template;
     if (input.gmail_connection_id) payload.gmail_connection_id = input.gmail_connection_id;
     if (input.status) payload.status = input.status.toUpperCase();
-    
+
     // We don't update recipients here easily without a diff or delete/re-insert
     // Let's assume updating recipients happens separately or we just update count if provided
     if (input.recipients !== undefined) {
       const recipientsList = parseRecipients(input.recipients);
       payload.recipient_count = recipientsList.length;
-      
+
       // Basic delete and re-insert for simplicity in this prototype
       await supabase.from("campaign_recipients").delete().eq("campaign_id", id);
       if (recipientsList.length > 0) {
@@ -214,11 +221,7 @@ export async function deleteCampaign(id: string) {
   try {
     const { supabase, userId } = await getAuthenticatedUserId();
 
-    const { error } = await supabase
-      .from("campaigns")
-      .delete()
-      .eq("id", id)
-      .eq("user_id", userId);
+    const { error } = await supabase.from("campaigns").delete().eq("id", id).eq("user_id", userId);
 
     if (error) {
       return { success: false, error: error.message };

@@ -48,9 +48,13 @@ export default function NewTemplatePage() {
             Templates
           </Link>
           <span className="text-zinc-200 dark:text-zinc-700 text-xs">/</span>
-          <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">New Template</span>
+          <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+            New Template
+          </span>
         </div>
-        <Suspense fallback={<div className="p-8 text-sm text-zinc-500 text-center">Loading...</div>}>
+        <Suspense
+          fallback={<div className="p-8 text-sm text-zinc-500 text-center">Loading...</div>}
+        >
           <NewTemplateContent />
         </Suspense>
       </main>

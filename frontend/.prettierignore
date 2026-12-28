@@ -1,0 +1,23 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+generated/
+.cache/
+tmp/
+.vercel/
+next-env.d.ts
+*.tsbuildinfo
+package-lock.json
+.env*
+
+# Assets and saved template data
+public/
+vendor/
+src/fonts/
+src/lib/data/
+src/lib/temp-template.json
+*.html
+*.svg

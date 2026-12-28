@@ -47,12 +47,12 @@ export async function signInWithGoogle(redirectTo: string) {
 export async function logout(redirectFlag?: boolean) {
   const supabase = await createClient();
   const { error } = await supabase.auth.signOut();
-  
+
   if (error) {
     console.error("Error during sign-out:", error);
     return { success: false, error: error.message };
   }
- 
+
   revalidatePath("/", "layout");
   if (redirectFlag) {
     redirect("/auth/login");

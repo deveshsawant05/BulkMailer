@@ -13,12 +13,14 @@ export const metadata = {
 
 export default function Home() {
   return (
-    <LandingMotion><div className="landing-page">
-      <Hero />
-      <main>
-        <LandingContent />
-      </main>
-      <LandingFooter />
-    </div></LandingMotion>
+    <LandingMotion>
+      <div className="landing-page">
+        <Hero />
+        <main>
+          <LandingContent />
+        </main>
+        <LandingFooter />
+      </div>
+    </LandingMotion>
   );
 }

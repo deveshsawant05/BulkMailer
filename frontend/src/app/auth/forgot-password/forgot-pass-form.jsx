@@ -4,13 +4,7 @@ import Logo from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { forgotPassword, updatePassword } from "../actions";
 import { Eye, EyeOff, CircleCheckBig, CircleX } from "lucide-react";
 import { logout } from "../login/actions";
@@ -55,11 +49,11 @@ export function ForgotPasswordForm({ email, setPasswordUpdated }) {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="grid gap gap-6">
-        {error && (
-          <div className="flex items-center justify-center text-center text-red-500">
-            <p className="text-sm">{error}</p>
-          </div>
-        )}
+            {error && (
+              <div className="flex items-center justify-center text-center text-red-500">
+                <p className="text-sm">{error}</p>
+              </div>
+            )}
             <div className="grid gap-2">
               <Label htmlFor="password">New Password</Label>
               <div className="relative">
@@ -110,7 +104,14 @@ export function ForgotPasswordForm({ email, setPasswordUpdated }) {
               type="submit"
               className="w-full bg-black text-white hover:bg-[var(--primary)] animation duration-500"
             >
-              {loading ? <div className="flex no-wrap">Resetting Password<ButtonLoader /></div> : "Reset Password"}
+              {loading ? (
+                <div className="flex no-wrap">
+                  Resetting Password
+                  <ButtonLoader />
+                </div>
+              ) : (
+                "Reset Password"
+              )}
             </Button>
           </form>
         </CardContent>
@@ -155,7 +156,14 @@ export function SendOtpForm({ otpSent, setOtpSent, email, setEmail }) {
               type="submit"
               className="w-full bg-black text-white hover:bg-[var(--primary)] animation duration-500"
             >
-              {loading ? <div className="flex no-wrap">Sending OTP<ButtonLoader /></div> : "Send OTP"}
+              {loading ? (
+                <div className="flex no-wrap">
+                  Sending OTP
+                  <ButtonLoader />
+                </div>
+              ) : (
+                "Send OTP"
+              )}
             </Button>
           </form>
         </CardContent>
@@ -164,15 +172,15 @@ export function SendOtpForm({ otpSent, setOtpSent, email, setEmail }) {
   );
 }
 
-
-export function PasswordUpdateSuccess( { email  }) {
+export function PasswordUpdateSuccess({ email }) {
   return (
     <div className="w-full max-w-md flex flex-col gap-6">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <CardTitle className="text-xl">Password Updated Successfully</CardTitle>
           <CardDescription>
-            Your password has been updated successfully for {email}. You can now log in with your new password.
+            Your password has been updated successfully for {email}. You can now log in with your
+            new password.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex justify-center">

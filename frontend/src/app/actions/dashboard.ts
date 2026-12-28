@@ -4,7 +4,10 @@ import { createClient } from "@/lib/supabase/server";
 
 async function getAuthenticatedUserId() {
   const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
 
   if (error || !user) {
     throw new Error("You must be signed in to view dashboard data.");
@@ -43,7 +46,8 @@ export async function getDashboardStats() {
       .select("recipient_count")
       .eq("user_id", userId);
 
-    const totalRecipients = campaigns?.reduce((sum, campaign) => sum + (campaign.recipient_count || 0), 0) || 0;
+    const totalRecipients =
+      campaigns?.reduce((sum, campaign) => sum + (campaign.recipient_count || 0), 0) || 0;
 
     return {
       success: true,
@@ -108,23 +112,24 @@ export async function getRecentTemplates(limit = 5) {
     let usageCounts: Record<string, number> = {};
 
     if (templateIds.length > 0) {
-        const { data: campaignUsage } = await supabase
+      const { data: campaignUsage } = await supabase
         .from("campaigns")
         .select("template_id")
         .in("template_id", templateIds);
-        
-        usageCounts = (campaignUsage || []).reduce((acc: Record<string, number>, curr) => {
-            if (curr.template_id) {
-                acc[curr.template_id] = (acc[curr.template_id] || 0) + 1;
-            }
-            return acc;
-        }, {});
+
+      usageCounts = (campaignUsage || []).reduce((acc: Record<string, number>, curr) => {
+        if (curr.template_id) {
+          acc[curr.template_id] = (acc[curr.template_id] || 0) + 1;
+        }
+        return acc;
+      }, {});
     }
 
-    const enhancedData = data?.map((t) => ({
-      ...t,
-      usage_count: usageCounts[t.id] || 0,
-    })) ?? [];
+    const enhancedData =
+      data?.map((t) => ({
+        ...t,
+        usage_count: usageCounts[t.id] || 0,
+      })) ?? [];
 
     return { success: true, data: enhancedData };
   } catch (error) {

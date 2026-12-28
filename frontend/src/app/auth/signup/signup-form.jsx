@@ -1,19 +1,13 @@
 "use client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { Eye, EyeOff, CircleCheckBig, CircleX } from "lucide-react";
-import { useState ,useEffect} from "react";
-import { PrimaryLoader , ButtonLoader } from "@/components/global/loader";
+import { useState, useEffect } from "react";
+import { PrimaryLoader, ButtonLoader } from "@/components/global/loader";
 import { createClient } from "@/lib/supabase/client";
 
 import { signup } from "./actions";
@@ -24,7 +18,6 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -53,13 +46,16 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
       const formData = new FormData();
       formData.append("email", email);
       formData.append("password", password);
-      formData.append("options", JSON.stringify({
-        data: {
-          name: name,
-        }
-      }));
+      formData.append(
+        "options",
+        JSON.stringify({
+          data: {
+            name: name,
+          },
+        }),
+      );
 
-      const { success ,error } = await signup(formData);
+      const { success, error } = await signup(formData);
       if (error) {
         setPasswordError(error);
       } else {
@@ -74,7 +70,7 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
         setConfirmPasswordError("Passwords do not match");
       }
     }
-    setSignupLoading(false); 
+    setSignupLoading(false);
   };
 
   const supabase = createClient();
@@ -85,7 +81,7 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
         const {
           data: { session },
         } = await supabase.auth.getSession();
-        
+
         if (!isMounted) return;
 
         if (session) {
@@ -99,7 +95,9 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
     };
 
     checkSession();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [router, supabase]);
 
   return (
@@ -114,12 +112,10 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
             <div className="grid gap-4">
               <div className="grid gap-2">
                 {passwordError && (
-                  <p className="text-red-500 text-sm text-center">
-                    {passwordError}
-                  </p>
+                  <p className="text-red-500 text-sm text-center">{passwordError}</p>
                 )}
                 <Label htmlFor="name">Full Name</Label>
-                <Input id="name" type="text" placeholder="Your Full Name" required  />
+                <Input id="name" type="text" placeholder="Your Full Name" required />
               </div>
 
               <div className="grid gap-2">
@@ -199,7 +195,14 @@ export function SignUpForm({ className, setEmail, setConfirmSignUp, ...props }) 
                 type="submit"
                 className="w-full bg-black text-white hover:bg-[var(--primary)] animation duration-500"
               >
-                {signupLoading ? <div className="flex no-wrap">Signing up<ButtonLoader /></div> : "Sign up"}
+                {signupLoading ? (
+                  <div className="flex no-wrap">
+                    Signing up
+                    <ButtonLoader />
+                  </div>
+                ) : (
+                  "Sign up"
+                )}
               </Button>
               <div className="text-center text-sm">
                 Already have an account?{" "}
