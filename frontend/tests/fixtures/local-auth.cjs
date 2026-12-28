@@ -118,8 +118,11 @@ async function localAuth(t) {
   try {
     await cli("start", "--exclude", EXCLUDE);
     settings = JSON.parse((await cli("status", "--output", "json")).stdout);
-  } catch {
-    throw new Error(`Could not start isolated Supabase CLI ${CLI} project ${projectId}`);
+  } catch (error) {
+    const diagnostic = String(error.stderr ?? "");
+    const cliCode = diagnostic.match(/"code":"([A-Za-z][A-Za-z0-9_]+)"/)?.[1];
+    const reason = error.killed ? "start timed out" : cliCode ?? "startup command failed";
+    throw new Error(`Could not start isolated Supabase CLI ${CLI} project ${projectId} (${reason})`);
   }
   const publishableKey = settings.PUBLISHABLE_KEY || settings.ANON_KEY;
   if (!publishableKey)

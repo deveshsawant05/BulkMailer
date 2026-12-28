@@ -8,10 +8,10 @@ module.exports = async function startBrowserServer(config) {
       : app.launch(["build"], app.publicConfig);
     if ((await finished(build)) !== 0) throw new Error(build.log());
     const port = new URL(config.projects[0].use.baseURL).port;
-    const server = app.launch(
-      ["start", "--hostname", "127.0.0.1", "--port", String(port)],
-      app.publicConfig,
-    );
+    const server = app.launch(["start", "--hostname", "127.0.0.1", "--port", String(port)], {
+      ...app.publicConfig,
+      AUTH_APP_ORIGIN: `https://127.0.0.1:${port}`,
+    });
     await waitFor(() => {
       if (server.child.exitCode !== null) throw new Error(server.log());
       return server.log().includes("Ready");

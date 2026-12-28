@@ -52,11 +52,17 @@ export async function updateSession(request: NextRequest) {
   });
 
   const identity = await getIdentity(supabase);
+  const unavailable = () =>
+    new NextResponse("Authentication is temporarily unavailable. Try again shortly.", {
+      status: 503,
+      headers: sessionHeaders,
+    });
   const redirect = (path: string) => {
     const origin = getAuthOrigin();
+    if (!origin) return unavailable();
     const response = new NextResponse(null, {
       status: 307,
-      headers: { Location: origin ? new URL(path, origin).href : path },
+      headers: { Location: new URL(path, origin).href },
     });
     for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie);
     sessionHeaders.forEach((value, name) => response.headers.set(name, value));
@@ -66,12 +72,7 @@ export async function updateSession(request: NextRequest) {
   if (authPage && identity.status === "verified")
     return redirect(authDestination(request.nextUrl.searchParams.get("next")));
   if (authPage || identity.status === "verified") return supabaseResponse;
-  if (identity.status === "unavailable") {
-    return new NextResponse("Authentication is temporarily unavailable. Try again shortly.", {
-      status: 503,
-      headers: sessionHeaders,
-    });
-  }
+  if (identity.status === "unavailable") return unavailable();
   if (identity.status === "forbidden") return redirect("/auth/error?issue=verification");
 
   const next = authDestination(pathname);

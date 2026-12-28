@@ -135,6 +135,7 @@ for (const engine of ["turbopack", "webpack"]) {
     const confidential = {
       GOOGLE_CLIENT_SECRET: marker(),
       ENCRYPTION_KEY: marker(),
+      AUTH_RECOVERY_SIGNING_KEY: marker() + marker().slice(0, 11),
       BACKEND_BASE_URL: `https://${marker()}.invalid`,
     };
     app.dotenv(".env", { ...app.publicConfig, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: rejected });
@@ -156,10 +157,10 @@ for (const engine of ["turbopack", "webpack"]) {
     for (const token of tokens)
       assert.ok(!hits([...assets, ...renders], token), "private canary in output");
     const port = await availablePort();
-    const server = app.launch(
-      ["start", "--hostname", "127.0.0.1", "--port", String(port)],
-      confidential,
-    );
+    const server = app.launch(["start", "--hostname", "127.0.0.1", "--port", String(port)], {
+      ...confidential,
+      AUTH_APP_ORIGIN: `https://127.0.0.1:${port}`,
+    });
     await waitFor(() => server.log().includes("Ready"), "Production server did not start");
     for (const [route, expected] of [
       ["/", 200],
