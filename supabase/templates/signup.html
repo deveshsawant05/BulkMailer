@@ -5,9 +5,9 @@
     <main style="max-width:520px;margin:24px auto;padding:24px;background:#fff;border-radius:12px">
       <p style="margin:0;font-weight:bold;color:#542483">BulkMailer</p>
       <h1 style="font-size:24px;line-height:1.25">Verify your email address</h1>
-      <p>Enter this six-digit code on the BulkMailer registration screen. It expires in 10 minutes.</p>
-      <p style="font-size:26px;font-weight:bold">{{ .Token }}</p>
-      <p>If you didn’t request a BulkMailer account, ignore this email. Keep the code private.</p>
+      <p>Open this link to confirm your email address and activate your account.</p>
+      <p><a style="display:inline-block;background:#542483;color:#fff;padding:10px 16px;border-radius:6px" href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}">Continue to email verification</a></p>
+      <p>If you didn’t request a BulkMailer account, ignore this email. Keep the link private.</p>
     </main>
   </body>
 </html>

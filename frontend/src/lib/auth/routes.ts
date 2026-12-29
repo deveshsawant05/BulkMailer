@@ -16,7 +16,14 @@ export function authDestination(value: unknown): string {
     : DEFAULT_AUTH_DESTINATION;
 }
 
-const CALLBACK_FIELDS = new Set(["code", "next", "error", "error_code", "error_description"]);
+const CALLBACK_FIELDS = new Set([
+  "code",
+  "next",
+  "sb_flow_id",
+  "error",
+  "error_code",
+  "error_description",
+]);
 
 export function parseOAuthCallback(params: URLSearchParams) {
   const fields = new Map<string, string>();
@@ -26,7 +33,9 @@ export function parseOAuthCallback(params: URLSearchParams) {
   }
 
   const code = fields.get("code");
+  const flowId = fields.get("sb_flow_id");
   if (fields.has("error") || fields.has("error_code") || fields.has("error_description")) return;
   if (!code || !/^[A-Za-z0-9_-]{16,512}$/.test(code)) return;
-  return { code, next: authDestination(fields.get("next")) };
+  if (flowId !== undefined && !/^[A-Za-z0-9_-]{8,64}$/.test(flowId)) return;
+  return { code, flowId, next: authDestination(fields.get("next")) };
 }

@@ -1,8 +1,8 @@
 .landing-page {
-  --landing-blue: #006eff;
-  --landing-ink: #181b24;
-  --landing-muted: #737986;
-  --landing-line: #e8ebf0;
+  --landing-blue: var(--brand-blue);
+  --landing-ink: var(--brand-ink);
+  --landing-muted: var(--brand-muted);
+  --landing-line: var(--brand-line);
   background: #fff;
   overflow-x: clip;
 }
@@ -21,7 +21,7 @@
 .landing-footer a:focus-visible,
 .landing-page main button:focus-visible,
 .landing-page main summary:focus-visible {
-  outline: 3px solid #006eff;
+  outline: 3px solid var(--focus-color);
   outline-offset: 5px;
 }
 .landing-container {
@@ -120,11 +120,9 @@
   position: relative;
   padding: 7px;
   border: 1px solid #e2e8f4;
-  border-radius: 16px;
-  background: #f4f7fc;
-  box-shadow:
-    0 24px 70px -24px #1d4a8526,
-    0 3px 8px #11182705;
+  border-radius: var(--surface-radius);
+  background: var(--brand-tint);
+  box-shadow: var(--surface-shadow);
 }
 .preview-browser-bar {
   min-height: 38px;

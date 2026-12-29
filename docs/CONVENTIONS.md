@@ -95,7 +95,7 @@ For feature changes, verify the normal entry point and relevant failure cases. C
 | Finding | Convention and follow-up |
 | --- | --- |
 | ARCH-001 · Incomplete TypeScript coverage | Use strict TypeScript for new modules and migrate JS during feature refactors. |
-| ARCH-002 · Duplicated auth helpers | Preserve server-side checks and unify shared verification during approved auth work. |
+| ARCH-002 · Duplicated auth helpers | The dashboard, campaign and template actions share the user verification helper. Preserve independent checks at each protected operation. |
 | ARCH-003 · Missing Supabase database typing | Use accurate data contracts when the Supabase data-access boundary is reviewed. |
 | ARCH-004 · Weak campaign update typing | Give the update payload a domain type during campaign work. |
 | ARCH-005 · Incomplete Unlayer typing | Use the editor's supported types when the [Unlayer wrapper](../frontend/src/components/templates/unlayer-email-builder.jsx) is reviewed. |
@@ -103,4 +103,4 @@ For feature changes, verify the normal entry point and relevant failure cases. C
 | ARCH-007 · Potentially unused modules | Verify entry points and consumers during feature cleanup before retiring code. |
 | ARCH-008 · Inconsistent imports | Apply the alias policy as modules are touched. |
 
-The security requirements above remain targets for the application. Open findings are SEC-001 (missing Gmail OAuth state validation), SEC-002 (unsandboxed stored HTML previews), SEC-003 (browser-accessible encrypted OAuth token columns), SEC-004 (historical hardcoded encryption fallback), SEC-005 (unused privileged environment credentials), SEC-006 (potential authentication open redirect), and SEC-007 (weak authentication input validation). SEC-006 and SEC-007 are targeted for Phase 3, with SEC-007 severity still under investigation.
+See the [security findings](SECURITY_FINDINGS.md) for current status, hosted verification gaps, and owner decisions before release.

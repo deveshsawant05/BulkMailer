@@ -3,7 +3,7 @@
 | ID | Evidence and impact | Deferred work |
 | --- | --- | --- |
 | ARCH-001 | Strict TypeScript covers TypeScript modules. Existing JSX and JS are outside global `checkJs`. | Incremental migration in relevant feature phases. |
-| ARCH-002 | Authenticated-user helpers repeat across [server actions](../frontend/src/app/actions/). | Phase 3 after the backend boundary is defined. |
+| ARCH-002 | The dashboard, campaign and template actions now share the [verified-user helper](../frontend/src/lib/supabase/identity.ts). | Resolved for these application actions in Phase 3. Gmail sender authorization remains a separate Phase 5 boundary. |
 | ARCH-003 | [Supabase clients](../frontend/src/lib/supabase/) omit database schema types. | Phase 4 after schema contracts stabilize. |
 | ARCH-004 | [Campaign updates](../frontend/src/app/actions/campaigns.ts) use an `any` payload. | Phase 9 alongside campaign validation and persistence review. |
 | ARCH-005 | The [Unlayer wrapper](../frontend/src/components/templates/unlayer-email-builder.jsx) leaves editor interfaces weakly typed. | Phase 6 using supported editor types. |
@@ -11,6 +11,6 @@
 | ARCH-007 | Demo components such as the [landing map](../frontend/src/components/landing-page/world-map.tsx) have no known active route consumers. | Verify actual usage during feature cleanup. |
 | ARCH-008 | Imports mix aliases and cross-directory relative paths. | Adopt [conventions](CONVENTIONS.md) in modules touched by feature work. |
 
-All items remain open. Their scope is separate from [security remediation](SECURITY_FINDINGS.md).
+See the status and deferred work for each item. Their scope is separate from [security remediation](SECURITY_FINDINGS.md).
 
 Phase 2 keeps the Next.js key pre-bundle guard in place and maintains equivalent key classification in the independently installable backend. The contract suite checks both against the same fixture matrix when either boundary changes. Current first-party backend TypeScript is strict, with `skipLibCheck` for the Supabase SDK's conflicting WebAuthn declaration. Revisit that setting when the SDK declaration is compatible with the compiler's WebAuthn types.

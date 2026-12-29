@@ -3,35 +3,22 @@
 import type { TurnstileInstance } from "@marsidev/react-turnstile" with {
   "resolution-mode": "import",
 };
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, KeyRound, LogOut, MailCheck, Mail } from "lucide-react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  confirmPasswordRecovery,
-  googleSignIn,
-  logout,
-  passwordSignIn,
-  register,
-  requestEmailCode,
-  requestPasswordRecovery,
-  resendEmailCode,
-  resetPassword,
-  retryRecoveryLogout,
-  verifyEmailCode,
-  type AuthResult,
-} from "../flows";
+import { useSearchParams } from "next/navigation";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/input";
+import { submitAuthForm, type AuthFormState, type AuthScreen } from "../form-action";
 
 const Turnstile = dynamic(
   () => import("@marsidev/react-turnstile").then((module) => module.Turnstile),
   { ssr: false },
 );
 
-type Screen =
-  "login" | "signup" | "verify" | "forgot" | "confirm" | "reset" | "cleanup" | "logout-all";
-type Props = { screen: Screen; next?: string; notice?: string; captchaSiteKey?: string };
-type ErrorResult = Extract<AuthResult, { kind: "error" }>;
+type Props = { screen: AuthScreen; next?: string; notice?: string; captchaSiteKey?: string };
+type ErrorField = NonNullable<AuthFormState["error"]>["field"];
 
 function PasswordField({ isNew, invalid }: { isNew: boolean; invalid: boolean }) {
   const [visible, setVisible] = useState(false);
@@ -63,16 +50,11 @@ function PasswordField({ isNew, invalid }: { isNew: boolean; invalid: boolean })
       </div>
       {isNew && (
         <p id="password-help" className="auth-note">
-          Use at least 12 characters and up to 72 UTF-8 bytes. A passphrase is welcome.
+          Use at least {MIN_PASSWORD_LENGTH} characters and up to 72 UTF-8 bytes.
         </p>
       )}
     </div>
   );
-}
-
-function maskedEmail(email: string) {
-  const at = email.lastIndexOf("@");
-  return `${[...email.slice(0, at)][0]}•••${email.slice(at)}`;
 }
 
 const SCREEN_COPY = {
@@ -83,7 +65,11 @@ const SCREEN_COPY = {
   },
   verify: {
     title: "Verify your email",
-    description: "Use the six-digit code from your registration email.",
+    description: "Confirm your email address to activate your account.",
+  },
+  resend: {
+    title: "Send a verification link",
+    description: "Enter the email address you used to sign up.",
   },
   forgot: {
     title: "Forgot password?",
@@ -108,30 +94,33 @@ const SCREEN_COPY = {
 };
 
 export function AuthForm({ screen, next, notice, captchaSiteKey }: Props) {
-  const [activeScreen, setActiveScreen] = useState(screen);
-  const [method, setMethod] = useState<"password" | "code">("password");
-  const [step, setStep] = useState<"form" | "code" | "sent">("form");
-  const [email, setEmail] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
+  const params = useSearchParams();
+  const queryStep = params.get("step");
+  const initialState: AuthFormState = {
+    step:
+      queryStep === "sent" && (screen === "signup" || screen === "resend" || screen === "forgot")
+        ? "sent"
+        : undefined,
+    error:
+      params.get("notice") === "try-again"
+        ? { kind: "error", message: "Check the form and try again." }
+        : undefined,
+  };
+  const [state, action, pending] = useActionState(
+    submitAuthForm.bind(null, screen, next),
+    initialState,
+  );
+  const [email, setEmail] = useState(state.email ?? "");
+  const [firstName, setFirstName] = useState(state.firstName ?? "");
+  const [lastName, setLastName] = useState(state.lastName ?? "");
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaFailed, setCaptchaFailed] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<ErrorResult>();
-  const [seconds, setSeconds] = useState(0);
-  const [feedback, setFeedback] = useState("");
-  const running = useRef(false);
   const errorBox = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const previousStep = useRef(step);
+  const previousStep = useRef(state.step);
   const captcha = useRef<TurnstileInstance>(null);
-  const isCounting = seconds > 0;
+  const { error, step } = state;
 
-  useEffect(() => {
-    if (!isCounting) return;
-    const timer = window.setInterval(() => setSeconds((value) => Math.max(0, value - 1)), 1000);
-    return () => window.clearInterval(timer);
-  }, [isCounting]);
   useEffect(() => {
     if (error) errorBox.current?.focus();
   }, [error]);
@@ -139,164 +128,69 @@ export function AuthForm({ screen, next, notice, captchaSiteKey }: Props) {
     if (previousStep.current !== step) heading.current?.focus();
     previousStep.current = step;
   }, [step]);
-
-  async function run(operation: () => Promise<AuthResult>, usesCaptcha = false) {
-    if (running.current) return;
-    running.current = true;
-    setPending(true);
-    setError(undefined);
-    setFeedback("");
-    try {
-      const result = await operation();
-      switch (result.kind) {
-        case "error":
-          setError(result);
-          break;
-        case "navigate":
-          window.location.assign(result.to);
-          return;
-        case "sent":
-          setStep("sent");
-          break;
-        case "cleanup":
-          setActiveScreen("cleanup");
-          break;
-        case "code":
-          if (step === "code") setFeedback("If eligible, a new code is on its way.");
-          setSeconds(60);
-          setStep("code");
-      }
-    } catch {
-      setError({
-        kind: "error",
-        message: "Authentication is temporarily unavailable. Try again shortly.",
-      });
-    } finally {
-      if (usesCaptcha) {
-        setCaptchaToken("");
-        captcha.current?.reset();
-      }
-      setPending(false);
-      running.current = false;
+  const lastChallenge = useRef(state);
+  useEffect(() => {
+    if (lastChallenge.current !== state && state.resetCaptcha) {
+      setCaptchaToken("");
+      captcha.current?.reset();
     }
-  }
+    lastChallenge.current = state;
+  }, [state]);
 
-  function addCaptcha(form: FormData) {
-    if (captchaToken) form.set("captchaToken", captchaToken);
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (running.current) return;
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const password = form.elements.namedItem("password");
-    if (password instanceof HTMLInputElement) password.value = "";
-
-    if (step === "code") {
-      values.set("email", email);
-      values.set(
-        "flow",
-        activeScreen === "signup" || activeScreen === "verify" ? "signup" : "login",
-      );
-      if (next) values.set("next", next);
-      void run(() => verifyEmailCode(values));
-      return;
-    }
-    switch (activeScreen) {
-      case "verify":
-        setError(undefined);
-        setStep("code");
-        return;
-      case "confirm":
-        void run(confirmPasswordRecovery);
-        return;
-      case "reset":
-        void run(() => resetPassword(values));
-        return;
-      case "cleanup":
-        void run(retryRecoveryLogout);
-        return;
-      case "logout-all":
-        values.set("scope", "global");
-        void run(() => logout(values));
-        return;
-    }
-    if (next) values.set("next", next);
-    addCaptcha(values);
-    if (activeScreen === "signup") void run(() => register(values), true);
-    else if (activeScreen === "forgot") void run(() => requestPasswordRecovery(values), true);
-    else if (method === "code") void run(() => requestEmailCode(values), true);
-    else void run(() => passwordSignIn(values), true);
-  }
-
-  function resend() {
-    const values = new FormData();
-    values.set("email", email);
-    values.set("flow", activeScreen === "signup" || activeScreen === "verify" ? "signup" : "login");
-    addCaptcha(values);
-    void run(() => resendEmailCode(values), true);
-  }
-
-  const login = activeScreen === "login";
-  const signup = activeScreen === "signup";
-  const verify = activeScreen === "verify";
-  const forgot = activeScreen === "forgot";
-  const code = step === "code";
+  const login = screen === "login";
+  const signup = screen === "signup";
+  const forgot = screen === "forgot";
   const sent = step === "sent";
-  const emailEntry = !code && !sent && (login || signup || forgot || verify);
-  const emailCode = login && method === "code";
-  const showCaptcha = captchaSiteKey && ((emailEntry && !verify) || code);
+  const emailEntry = !sent && (login || signup || forgot || screen === "resend");
+  const showCaptcha = captchaSiteKey && emailEntry;
   const blockedByCaptcha = Boolean(showCaptcha && !captchaToken);
-  const invalid = (field: ErrorResult["field"]) => error?.field === field;
-  const title = code
-    ? signup || verify
-      ? "Verify your email"
-      : "Enter your sign-in code"
-    : sent
-      ? "Check your inbox"
-      : emailCode
-        ? "Sign in with an email code"
-        : SCREEN_COPY[activeScreen].title;
-  const description = code
-    ? verify
-      ? `Enter the code from your registration email for ${maskedEmail(email)}.`
-      : `If eligible, a six-digit code was sent to ${maskedEmail(email)}.`
-    : sent
+  const invalid = (field: ErrorField) => error?.field === field;
+  const title = sent ? "Check your inbox" : SCREEN_COPY[screen].title;
+  const description = sent
+    ? forgot
       ? "If an account can use this address, we’ll send a link to reset the password."
-      : emailCode
-        ? "We’ll email a six-digit code to your sign-in address."
-        : SCREEN_COPY[activeScreen].description;
-  const submitLabel = code
-    ? "Verify code"
-    : verify
-      ? "Enter verification code"
-      : signup
-        ? "Create account"
-        : forgot
-          ? "Send reset link"
-          : emailCode
-            ? "Send sign-in code"
-            : login
-              ? "Sign in"
-              : activeScreen === "confirm"
-                ? "Continue to reset"
-                : activeScreen === "reset"
-                  ? "Reset password"
-                  : activeScreen === "cleanup"
-                    ? "Try signing out again"
-                    : "Sign out on all devices";
-  const passwordField = emailEntry && (signup || (login && !emailCode));
+      : "If this address can be verified, we’ll send a verification link."
+    : SCREEN_COPY[screen].description;
+  const submitLabel = {
+    login: "Sign in",
+    signup: "Create account",
+    verify: "Verify email",
+    resend: "Send verification link",
+    forgot: "Send reset link",
+    confirm: "Continue to reset",
+    reset: "Reset password",
+    cleanup: "Try signing out again",
+    "logout-all": "Sign out on all devices",
+  }[screen];
+  const passwordField = emailEntry && (signup || login);
+  const split = (login || signup) && !sent;
+  const branded = split || signup || forgot || screen === "verify" || screen === "resend";
+  const ScreenIcon =
+    sent || forgot || screen === "resend"
+      ? Mail
+      : screen === "verify"
+        ? MailCheck
+        : screen === "logout-all" || screen === "cleanup"
+          ? LogOut
+          : KeyRound;
 
   return (
-    <section className="auth-panel" aria-labelledby="auth-heading">
+    <section
+      className={`auth-panel${branded ? " auth-panel--branded" : ""}${split ? " auth-panel--entry" : ""}`}
+      aria-labelledby="auth-heading"
+    >
       <header className="auth-intro">
+        {!split && (
+          <span className="auth-screen-icon" aria-hidden="true">
+            <ScreenIcon size={25} strokeWidth={1.65} />
+          </span>
+        )}
         <h1 id="auth-heading" ref={heading} tabIndex={-1}>
           {title}
         </h1>
         <p>{description}</p>
       </header>
-      {notice && step === "form" && (
+      {notice && !step && (
         <p role="status" className="auth-status">
           {notice}
         </p>
@@ -306,30 +200,27 @@ export function AuthForm({ screen, next, notice, captchaSiteKey }: Props) {
           {error.message}
         </div>
       )}
-      {feedback && (
-        <p role="status" className="auth-status">
-          {feedback}
-        </p>
-      )}
 
       {!sent && (
         <>
-          {!code && (signup || (login && !emailCode)) && (
+          {(signup || login) && (
             <>
-              <button
-                type="button"
-                className="auth-google"
-                disabled={pending}
-                onClick={() => void run(() => googleSignIn(next))}
-              >
-                <Image src="/google.svg" width={18} height={18} alt="" /> Continue with Google
-              </button>
+              <form action={action}>
+                <input type="hidden" name="intent" value="google" />
+                <button type="submit" className="auth-google" disabled={pending}>
+                  <Image src="/google.svg" width={18} height={18} alt="" /> Continue with Google
+                </button>
+              </form>
               <div className="auth-divider">
                 <span>or use email</span>
               </div>
             </>
           )}
-          <form onSubmit={submit} aria-busy={pending}>
+          <form action={action} aria-busy={pending}>
+            <input type="hidden" name="intent" value="submit" />
+            {showCaptcha && captchaToken && (
+              <input type="hidden" name="captchaToken" value={captchaToken} />
+            )}
             <fieldset disabled={pending}>
               <div className="auth-fields">
                 {emailEntry && signup && (
@@ -371,7 +262,7 @@ export function AuthForm({ screen, next, notice, captchaSiteKey }: Props) {
                       id="auth-email"
                       name="email"
                       type="email"
-                      autoComplete={login && !emailCode ? "username" : "email"}
+                      autoComplete={login ? "username" : "email"}
                       autoCapitalize="none"
                       spellCheck={false}
                       required
@@ -383,9 +274,9 @@ export function AuthForm({ screen, next, notice, captchaSiteKey }: Props) {
                     />
                   </div>
                 )}
-                {(passwordField || activeScreen === "reset") && (
+                {(passwordField || screen === "reset") && (
                   <PasswordField
-                    isNew={signup || activeScreen === "reset"}
+                    isNew={signup || screen === "reset"}
                     invalid={invalid("password")}
                   />
                 )}
@@ -394,25 +285,7 @@ export function AuthForm({ screen, next, notice, captchaSiteKey }: Props) {
                     Forgot password?
                   </Link>
                 )}
-                {code && (
-                  <div className="auth-field">
-                    <label htmlFor="auth-code">Six-digit code</label>
-                    <input
-                      id="auth-code"
-                      name="code"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      required
-                      pattern="[0-9]{6}"
-                      maxLength={6}
-                      className="auth-code"
-                      aria-invalid={invalid("code")}
-                      aria-describedby={invalid("code") ? "auth-error" : undefined}
-                    />
-                  </div>
-                )}
-                <button type="submit" className="auth-primary" disabled={!code && blockedByCaptcha}>
+                <button type="submit" className="auth-primary" disabled={blockedByCaptcha}>
                   {pending ? "Working…" : submitLabel}
                 </button>
               </div>
@@ -434,6 +307,7 @@ export function AuthForm({ screen, next, notice, captchaSiteKey }: Props) {
                   setCaptchaFailed(true);
                 }}
               />
+              <noscript>Enable JavaScript to complete the security check.</noscript>
               {captchaFailed && (
                 <p role="alert">Security check unavailable. Reload the page and try again.</p>
               )}
@@ -443,50 +317,21 @@ export function AuthForm({ screen, next, notice, captchaSiteKey }: Props) {
       )}
 
       <footer className="auth-options">
-        {code ? (
+        {sent && (signup || screen === "resend") && (
+          <Link href="/auth/verify">Send a new verification link</Link>
+        )}
+        {login ? (
           <>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                setStep("form");
-                setError(undefined);
-                setFeedback("");
-              }}
-            >
-              Change email address
-            </button>
-            <button
-              type="button"
-              disabled={pending || isCounting || blockedByCaptcha}
-              onClick={resend}
-            >
-              {isCounting ? `Resend in ${seconds}s` : "Resend code"}
-            </button>
-            {login && <Link href="/auth/verify">Verify a new account</Link>}
-          </>
-        ) : login ? (
-          <>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                setMethod(emailCode ? "password" : "code");
-                setError(undefined);
-              }}
-            >
-              {emailCode ? "Sign in with a password" : "Sign in with an email code"}
-            </button>
             <span>
               New to BulkMailer? <Link href="/auth/signup">Create an account</Link>
             </span>
-            <Link href="/auth/verify">Verify a new account</Link>
+            <Link href="/auth/verify">Resend verification link</Link>
           </>
         ) : signup ? (
           <span>
             Already have an account? <Link href="/auth/login">Sign in</Link>
           </span>
-        ) : activeScreen === "logout-all" ? (
+        ) : screen === "logout-all" ? (
           <Link href="/dashboard">Cancel</Link>
         ) : (
           <Link href="/auth/login">Back to sign in</Link>

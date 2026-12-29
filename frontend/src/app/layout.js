@@ -1,11 +1,12 @@
-import { Montserrat } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-const montserrat = Montserrat({
+const montserrat = localFont({
+  src: "../fonts/Montserrat-Latin.woff2",
   variable: "--font-montserrat",
-  subsets: ["latin"],
-  weights: [400, 500, 600, 700],
-  spacing: 0,
+  weight: "100 900",
+  display: "swap",
+  fallback: ["Arial", "sans-serif"],
 });
 
 export const metadata = {
@@ -15,9 +16,9 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" className={montserrat.variable}>
       <meta name="google-adsense-account" content="ca-pub-5370102654237228"></meta>
-      <body className={`${montserrat.className} antialiased`}>
+      <body className="antialiased">
         {children}
         <SpeedInsights />
       </body>

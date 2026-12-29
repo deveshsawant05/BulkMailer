@@ -27,8 +27,12 @@ function form(values) {
   return data;
 }
 
-function fixture(auth, { requestOrigin = origin, captchaSiteKey, recovery = {} } = {}) {
+function fixture(
+  auth,
+  { requestOrigin = origin, captchaSiteKey, recovery = {}, signupToken } = {},
+) {
   const cookies = new Map();
+  if (signupToken) cookies.set(inputs.PENDING_SIGNUP_COOKIE, signupToken);
   const config = {
     getAuthOrigin: () => origin,
     getRecoverySigningKey: () => Buffer.alloc(32, 42),
@@ -53,6 +57,7 @@ function fixture(auth, { requestOrigin = origin, captchaSiteKey, recovery = {} }
     readFileSync("src/app/auth/flows.ts", "utf8"),
     {},
     {
+      "@supabase/supabase-js": { createClient: () => ({ auth }) },
       "next/headers": {
         cookies: async () => cookieStore,
         headers: async () => new Headers({ origin: requestOrigin }),
@@ -77,7 +82,8 @@ test("registration projects only display metadata and normalizes duplicate-accou
       return { data: { session: null }, error: null };
     },
   });
-  assert.deepEqual(await register(form(signup)), { kind: "code" });
+  assert.deepEqual(await register(form(signup)), { kind: "sent" });
+  assert.equal(input.options.emailRedirectTo, `${origin}/auth/verify/link`);
   assert.deepEqual(input.options.data, {
     first_name: "Zoë",
     last_name: "D’Arcy",
@@ -88,16 +94,16 @@ test("registration projects only display metadata and normalizes duplicate-accou
       error: { code: "user_already_exists", status: 422, message: "private-provider-detail" },
     }),
   });
-  assert.deepEqual(await existing.register(form(signup)), { kind: "code" });
+  assert.deepEqual(await existing.register(form(signup)), { kind: "sent" });
 });
 
 test("public email actions normalize provider account differences and forward CAPTCHA when configured", async () => {
   const captured = [];
   const actions = fixture(
     {
-      signInWithOtp: async (value) => {
+      resend: async (value) => {
         captured.push(value);
-        return { error: { status: 422, code: "otp_disabled" } };
+        return { error: { status: 422, code: "user_not_found" } };
       },
       resetPasswordForEmail: async (_email, options) => {
         captured.push(options);
@@ -106,13 +112,14 @@ test("public email actions normalize provider account differences and forward CA
     },
     { captchaSiteKey: "synthetic_site_public" },
   );
-  assert.equal((await actions.requestEmailCode(form({ email: signup.email }))).kind, "error");
+  assert.equal((await actions.resendSignupLink(form({ email: signup.email }))).kind, "error");
   const values = { email: signup.email, captchaToken: "synthetic-check" };
-  assert.deepEqual(await actions.requestEmailCode(form(values)), { kind: "code" });
+  assert.deepEqual(await actions.resendSignupLink(form(values)), { kind: "sent" });
   assert.deepEqual(await actions.requestPasswordRecovery(form(values)), { kind: "sent" });
-  assert.deepEqual(captured[0].options, {
-    captchaToken: "synthetic-check",
-    shouldCreateUser: false,
+  assert.deepEqual(captured[0], {
+    email: values.email,
+    type: "signup",
+    options: { captchaToken: values.captchaToken, emailRedirectTo: `${origin}/auth/verify/link` },
   });
   const link = new URL(captured[1].redirectTo);
   assert.equal(`${link.origin}${link.pathname}`, `${origin}/auth/recovery/link`);
@@ -147,6 +154,57 @@ test("Google initiates identity-only OAuth with a trusted callback and a validat
     }),
   });
   assert.equal((await unexpected.googleSignIn("/settings")).kind, "error");
+});
+
+test("email delivery and provider configuration failures do not show inbox success", async () => {
+  const error = { status: 422, code: "email_provider_disabled" };
+  const actions = fixture({
+    signUp: async () => ({ error }),
+    resend: async () => ({ error }),
+    resetPasswordForEmail: async () => ({ error }),
+  });
+  const email = { email: signup.email };
+  for (const result of [
+    await actions.register(form(signup)),
+    await actions.resendSignupLink(form(email)),
+    await actions.requestPasswordRecovery(form(email)),
+  ]) {
+    assert.equal(result.kind, "error");
+    assert.doesNotMatch(result.message, /email_provider_disabled/);
+  }
+});
+
+test("signup confirmation consumes a cookie-bound link by POST without installing a browser session", async () => {
+  const signupToken = "synthetic_verification_link";
+  const attempts = [];
+  const auth = {
+    verifyOtp: async (input) => {
+      attempts.push(input);
+      return { data: { user: verified, session: {} }, error: null };
+    },
+    signOut: async (input) => {
+      attempts.push(input);
+      return { error: null };
+    },
+  };
+  assert.equal((await fixture(auth).confirmSignupLink()).kind, "error");
+  assert.equal(
+    (
+      await fixture(auth, {
+        signupToken,
+        requestOrigin: "https://other.example.test",
+      }).confirmSignupLink()
+    ).kind,
+    "error",
+  );
+  assert.deepEqual(attempts, []);
+  const actions = fixture(auth, { signupToken });
+  assert.deepEqual(await actions.confirmSignupLink(), {
+    kind: "navigate",
+    to: "/auth/login?notice=email-verified",
+  });
+  assert.deepEqual(attempts, [{ type: "signup", token_hash: signupToken }, { scope: "local" }]);
+  assert.equal((await actions.confirmSignupLink()).kind, "error");
 });
 
 test("reset requires a verified recovery proof and global logout rejects provider failure", async () => {

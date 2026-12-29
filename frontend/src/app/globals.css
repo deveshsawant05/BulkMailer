@@ -4,6 +4,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
+  --font-sans: var(--font-montserrat), sans-serif;
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
   --color-card: hsl(var(--card));
@@ -41,19 +42,28 @@
   --radius-sm: calc(var(--radius) - 4px);
 }
 
-body {
-  font-family: Arial, Helvetica, sans-serif;
-}
-
 @layer base {
   :root {
+    --brand-blue: #006eff;
+    --brand-ink: #181b24;
+    --brand-blue-strong: color-mix(in srgb, var(--brand-blue) 80%, var(--brand-ink));
+    --brand-muted: #737986;
+    --brand-line: #e8ebf0;
+    --brand-tint: #f4f7fc;
+    --surface-radius: 1rem;
+    --surface-shadow: 0 24px 70px -24px #1d4a8526, 0 3px 8px #11182705;
+    --focus-color: var(--brand-blue);
+    --status-error-text: #8f263e;
+    --status-error-surface: #fff0f2;
+    --status-success-text: #285842;
+    --status-success-surface: #edf8f2;
     --background: 0 0% 100%;
     --foreground: 240 10% 3.9%;
     --card: 0 0% 100%;
     --card-foreground: 240 10% 3.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 3.9%;
-    --primary: #006eff;
+    --primary: var(--brand-blue);
     --primary-foreground: 0 0% 98%;
     --secondary: 240 4.8% 95.9%;
     --secondary-foreground: 240 5.9% 10%;
@@ -88,7 +98,7 @@ body {
     --card-foreground: 0 0% 98%;
     --popover: 240 10% 3.9%;
     --popover-foreground: 0 0% 98%;
-    --primary: #006eff;
+    --primary: var(--brand-blue);
     --primary-foreground: 240 5.9% 10%;
     --secondary: 240 3.7% 15.9%;
     --secondary-foreground: 0 0% 98%;
@@ -122,6 +132,6 @@ body {
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
   }
 }

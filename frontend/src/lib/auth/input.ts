@@ -8,15 +8,18 @@ const name = z
   .regex(/^(?=.*\p{L})[\p{L}\p{M}\p{Zs}'’ʼ.\-‐‑]+$/u, "Enter a valid name.");
 
 export const email = z.string().max(254).trim().pipe(z.email("Enter a valid email address."));
+export const MIN_PASSWORD_LENGTH = 8;
 const loginPassword = z
   .string()
   .min(1)
   .max(1024)
   .refine((value) => value.isWellFormed());
 const password = loginPassword
-  .refine((value) => [...value].length >= 12, "Use at least 12 characters.")
+  .refine(
+    (value) => [...value].length >= MIN_PASSWORD_LENGTH,
+    `Use at least ${MIN_PASSWORD_LENGTH} characters.`,
+  )
   .refine((value) => new TextEncoder().encode(value).length <= 72, "Use at most 72 UTF-8 bytes.");
-const code = z.string().regex(/^\d{6}$/, "Enter the six-digit code.");
 const challenge = z.string().min(1).max(4096).optional();
 const destination = z.string().max(80).optional();
 
@@ -36,8 +39,7 @@ export const authInputs = {
     captchaToken: challenge,
   }),
   emailRequest: z.strictObject({ email, next: destination, captchaToken: challenge }),
-  verify: z.strictObject({ email, code, flow: z.enum(["signup", "login"]), next: destination }),
-  resend: z.strictObject({ email, flow: z.enum(["signup", "login"]), captchaToken: challenge }),
+  resend: z.strictObject({ email, captchaToken: challenge }),
   reset: z.strictObject({ password }),
   logout: z.strictObject({ scope: z.enum(["local", "global"]) }),
 };
@@ -61,6 +63,8 @@ export function parseForm<T extends z.ZodType>(schema: T, form: unknown) {
   return schema.safeParse(Object.fromEntries(fields));
 }
 
-export function recoveryToken(value: string | null) {
+export const PENDING_SIGNUP_COOKIE = "bulkmailer-signup-link";
+
+export function emailLinkToken(value: string | null) {
   return value && /^[A-Za-z0-9_-]{20,256}$/.test(value) ? value : undefined;
 }

@@ -1,5 +1,7 @@
 # BulkMailer — Phase 3: Authentication and Authorization
 
+The rest of this file is the historical Phase 3 brief. The final owner decision replaces the historical code-based signup verification and email-code sign-in requirements below. Current behavior is link-based signup verification, Google or password sign-in, and link-based recovery. [Current setup](../AUTH_DEPLOYMENT.md)
+
 ## 1. Context and scope
 
 Read AGENTS.md, docs/HANDOFF.md, docs/PROJECT_STATUS.md, docs/PRODUCT_REQUIREMENTS.md and the relevant architecture, security, UI/UX and testing documentation.
@@ -28,7 +30,7 @@ Public technical documentation, package registries and isolated local Docker tes
 - Email registration requires first name, last name, email and password.
 - Email registration requires six-digit email verification.
 - Password recovery uses an email reset link.
-- Minimum password length is 12 characters.
+- Minimum password length is eight characters.
 - Multiple device sessions are allowed.
 - Standard logout affects the current session.
 - Provide a separate logout-all-devices operation.
@@ -260,7 +262,7 @@ https://supabase.com/docs/guides/auth/auth-identity-linking
 
 ## 8. Password policy
 
-Enforce the approved minimum of 12 characters for registration and password reset.
+Enforce the approved minimum of eight characters for registration and password reset.
 
 Record this as an owner-approved departure from the NIST recommendation of 15 characters for single-factor passwords.
 

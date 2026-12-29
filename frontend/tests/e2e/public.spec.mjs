@@ -58,6 +58,23 @@ test("the public stylesheet, font, logos and favicon are served", async ({ reque
   }
 });
 
+test("the interface renders Montserrat glyphs", async ({ page, context }) => {
+  await page.goto("/auth/login");
+  await page.evaluate(() => document.fonts.ready);
+  const session = await context.newCDPSession(page);
+  await session.send("DOM.enable");
+  await session.send("CSS.enable");
+  const { root } = await session.send("DOM.getDocument");
+  const { nodeId } = await session.send("DOM.querySelector", {
+    nodeId: root.nodeId,
+    selector: "#auth-heading",
+  });
+  const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId });
+  expect(fonts.some((font) => /^Montserrat/.test(font.familyName) && font.glyphCount > 0)).toBe(
+    true,
+  );
+});
+
 test("login and signup support labelled fields and keyboard focus", async ({ page }) => {
   await page.goto("/auth/login");
   const email = page.getByLabel("Email address", { exact: true });
@@ -84,12 +101,8 @@ test("login and signup support labelled fields and keyboard focus", async ({ pag
   await expect(password).toHaveAttribute("type", "text");
   await page.getByRole("button", { name: "Hide password" }).click();
   await expect(password).toHaveAttribute("type", "password");
-  await email.fill("fixture@example.test");
-  await page.getByRole("button", { name: "Sign in with an email code" }).click();
-  await expect(email).toHaveValue("fixture@example.test");
-  await expect(password).toHaveCount(0);
-  await page.getByRole("button", { name: "Sign in with a password" }).click();
-  await expect(password).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with an email code" })).toHaveCount(0);
   await page.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL(/\/auth\/signup$/);
   await expect(page.getByLabel("First name", { exact: true })).toHaveAttribute(

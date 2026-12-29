@@ -48,24 +48,6 @@ async function sandbox() {
     });
   }
 
-  const font = fs.readFileSync(path.join(frontend, "src/fonts/GentySans-Regular.woff2"));
-  const local = http.createServer((request, response) => {
-    if (request.url !== "/fixture.woff2") return response.writeHead(404).end();
-    response.writeHead(200, { "Content-Type": "font/woff2" }).end(font);
-  });
-  local.listen(0, "127.0.0.1");
-  await once(local, "listening");
-  const address = `http://127.0.0.1:${local.address().port}`;
-  const css = `/* latin */\n@font-face { font-family: 'Montserrat'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(${address}/fixture.woff2) format('woff2'); }`;
-  const fontResponse = {
-    "https://fonts.googleapis.com/css2?family=Montserrat:wght@100..900&display=swap": css,
-  };
-  const fontMock = path.join(cwd, "fonts.cjs");
-  fs.writeFileSync(
-    fontMock,
-    `module.exports = new Proxy(${JSON.stringify(fontResponse)}, {get: (all, key) => all[key] || ${JSON.stringify(css)}});`,
-  );
-
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) =>
       /^(PATH|SYSTEMROOT|SYSTEMDRIVE|TEMP|TMP|COMSPEC|USERPROFILE|HOME|APPDATA|LOCALAPPDATA|PATHEXT|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|WINDIR)$/i.test(
@@ -75,9 +57,7 @@ async function sandbox() {
   );
   Object.assign(env, {
     NEXT_TELEMETRY_DISABLED: "1",
-    NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fontMock.replaceAll("\\", "/"),
     NODE_OPTIONS: `--require "${path.join(__dirname, "offline-network.cjs").replaceAll("\\", "/")}"`,
-    npm_config_registry: `${address}/`,
     npm_config_offline: "true",
     HTTP_PROXY: "http://127.0.0.1:1",
     HTTPS_PROXY: "http://127.0.0.1:1",
@@ -128,8 +108,6 @@ async function sandbox() {
   }
   async function close() {
     await Promise.all([...children].map((stop) => stop()));
-    local.closeAllConnections();
-    await new Promise((resolve) => local.close(resolve));
     await fs.promises.rm(cwd, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 });
   }
   return { cwd, publicConfig, launch, dotenv, close };

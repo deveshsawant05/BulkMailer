@@ -7,12 +7,14 @@ BulkMailer is a pre-release app for reusable email templates and personalized ca
 The Next.js application lives in `frontend/`. The database setup script is [supabase/schema.sql](supabase/schema.sql).
 
 1. Install Node.js 22 or newer, then run `cd frontend` and `npm ci`.
-2. Run `supabase/schema.sql` once in the SQL editor of a fresh Supabase project.
-3. Use [frontend/.env.example](frontend/.env.example) to create `frontend/.env.local` privately. Fill in the two required Supabase settings, and add the Gmail settings only if you need to connect a sender. Preserve any root `.env.local` during the review and transfer only relevant settings. The current app requires no retired worker credentials.
+2. For a fresh hosted Supabase project, run `supabase/schema.sql` once in its SQL editor. Use the existing schema if the project is already initialized.
+3. Copy [frontend/.env.example](frontend/.env.example) to the ignored `frontend/.env.local`. Set the hosted Supabase project URL, publishable key, and `AUTH_APP_ORIGIN`. Use `http://127.0.0.1:3001` if port 3000 is occupied. Set `AUTH_RECOVERY_SIGNING_KEY` to enable password recovery.
 4. Verify the Supabase key type before running the app or building with real configuration. Keep credentials out of Git, logs, and coding-agent conversations. Use an authorized private channel when you need to share them.
-5. From `frontend/`, run `npm run dev` and open [localhost:3000](http://localhost:3000).
+5. From `frontend/`, run `npm run dev -- --hostname 127.0.0.1 --port 3000` for the usual development origin. Enable Google in Supabase, add `http://127.0.0.1:3000/auth/callback`, `http://127.0.0.1:3000/auth/verify/link`, and `http://127.0.0.1:3000/auth/recovery/link` to the Supabase redirect allowlist, and register your Supabase project's OAuth callback with Google. Keep the Google client secret in Supabase. [Auth configuration](docs/AUTH_DEPLOYMENT.md)
 
 From `frontend/`, use `npm run lint` and `npm run build` to check changes. Campaigns can be saved as drafts. Sending is paused while the delivery workflow is being redesigned.
+
+Application registration, login, and recovery use the trusted `AUTH_APP_ORIGIN`. Configure it and a separate recovery signing key privately with [the frontend environment example](frontend/.env.example). For local authentication testing and hosted release prerequisites, use the [testing guide](docs/TESTING.md) and [authentication configuration guide](docs/AUTH_DEPLOYMENT.md).
 
 ### Optional Express backend
 

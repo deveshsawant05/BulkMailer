@@ -17,7 +17,15 @@ export async function updateSession(request: NextRequest) {
   const authPage = request.method === "GET" && SIGN_IN_PAGES.has(pathname);
   const sessionHeaders = new Headers();
   sessionHeaders.set("Cache-Control", AUTH_CACHE_CONTROL);
-  if (authRoute) sessionHeaders.set("Referrer-Policy", "no-referrer");
+  if (authRoute) {
+    const callback =
+      pathname === "/auth/callback" ||
+      pathname === "/auth/recovery/link" ||
+      pathname === "/auth/verify/link";
+    // Clean form pages need a same-origin Origin header on native POSTs.
+    sessionHeaders.set("Referrer-Policy", callback ? "no-referrer" : "same-origin");
+  }
+
   if (authRoute && !authPage) return NextResponse.next({ headers: sessionHeaders });
 
   let supabaseResponse = NextResponse.next({

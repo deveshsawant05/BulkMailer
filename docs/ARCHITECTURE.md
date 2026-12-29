@@ -18,7 +18,7 @@ flowchart LR
 
 | Current path | Intended migration or review |
 | --- | --- |
-| Browser Supabase Auth, [cookie-scoped client](../frontend/src/lib/supabase/server.ts), auth route handlers and proxy | Phase 3 designs the application auth lifecycle and consistent authorization boundaries. Supabase Auth remains the identity provider. |
+| Browser Supabase Auth, [cookie-scoped client](../frontend/src/lib/supabase/server.ts), auth route handlers and proxy | Phase 3 applies verified-email checks on protected requests and user-scoped server actions. Supabase Auth remains the identity provider. |
 | Direct Supabase data access under existing RLS and grants | Phase 4 establishes the database permissions model and removes browser access that could bypass centralized authorization. |
 | [Gmail routes](../frontend/src/app/api/auth/gmail/) exchange sender authorization codes and store encrypted tokens. The [connection list](../frontend/src/app/actions/campaigns.ts) selects account metadata. | Phase 5 migrates sender management and credential access. |
 | [Template UI](../frontend/src/components/templates/) and [actions](../frontend/src/app/actions/templates.ts) manage templates and rendered HTML. | Phase 6 migrates template functionality and isolates previews. |
@@ -32,6 +32,12 @@ flowchart LR
 The [standalone backend](../backend/README.md) is an Express 5 modular monolith with strict TypeScript, an independent npm lockfile, and no database client usage. [`app.ts`](../backend/src/app.ts) registers middleware and routes. [`server.ts`](../backend/src/server.ts) reads runtime configuration, starts the HTTP listener, and drains connections on termination. `/health` reports liveness. `/api/v1/me` verifies a user and returns the identifier in an explicit DTO. See [OpenAPI](../backend/openapi.yaml).
 
 The [server-only Next client](../frontend/src/lib/backend/client.ts) reads the current cookie-scoped Supabase session when invoked. It forwards only the access token to Express on the fixed `/api/v1/me` path. Express calls the configured Supabase Auth project using `getUser(token)`, verifies the returned identity, and responds with the DTO. The Next client validates that response and returns a typed outcome. The session's user object and forwarded header values carry no authority for this request. Existing frontend screens and actions have no dependency on the client. [Supabase server-side auth guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client), [Next.js Backend for Frontend guide](https://nextjs.org/docs/app/guides/backend-for-frontend)
+
+## Application authentication
+
+Next Server Actions own registration, password login, email-link verification, and recovery. They validate FormData and exact request origin before calling Supabase. Google starts in Supabase using PKCE and a fixed application callback. The callback exchanges only a validated code and limits destinations to explicitly permitted internal routes. Express continues independent bearer verification and returns HTTP 403 when a verified identity lacks a confirmed email. Campaign, dashboard, and template actions independently verify identity through the shared [server helper](../frontend/src/lib/supabase/identity.ts). Their queries remain user-scoped under RLS.
+
+Recovery mail carries a signed application state bound to the requested email and a Supabase token hash. The GET landing stages them in an HttpOnly cookie, then redirects to a clean path. A confirmation action verifies the token with a request-scoped Supabase client. The confirmed email must match the signed state before installing an SSR session. A second short-lived proof binds password reset to that verified user and access token. The app ends refresh sessions with global sign-out after password update. See the [authentication decision](decisions/0003-authentication-boundaries.md) and [release configuration](AUTH_DEPLOYMENT.md).
 
 ## Approved future direction
 

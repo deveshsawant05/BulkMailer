@@ -41,13 +41,19 @@ test("registration allowlists bounded names, email, and a byte-safe passphrase",
     { lastName: "   " },
     { lastName: "界".repeat(161) },
     { email: "missing-domain" },
-    { password: "x".repeat(11) },
+    { password: "x".repeat(7) },
     { password: "界".repeat(25) },
     { options: '{"data":{"role":"owner"}}' },
     { role: "owner" },
   ])
     assert.equal(parseForm(authInputs.signup, form({ ...fields, ...change })).success, false);
 
+  assert.equal(
+    parseForm(authInputs.signup, form({ ...fields, password: "x".repeat(8) })).success,
+    true,
+  );
+  assert.equal(parseForm(authInputs.reset, form({ password: "x".repeat(7) })).success, false);
+  assert.equal(parseForm(authInputs.reset, form({ password: "x".repeat(8) })).success, true);
   assert.equal(parseForm(authInputs.reset, form({ password: "界".repeat(24) })).success, true);
   assert.equal(parseForm(authInputs.reset, form({ password: "x".repeat(64) })).success, true);
   assert.equal(
@@ -63,10 +69,6 @@ test("form boundaries reject duplicate, non-text, missing and unexpected values"
   const file = form({ email: "a@example.test" });
   file.set("password", new Blob(["synthetic"]), "fixture.txt");
   assert.equal(parseForm(authInputs.login, file).success, false);
-  assert.equal(
-    parseForm(authInputs.verify, form({ flow: "login", code: "000001" })).success,
-    false,
-  );
   assert.equal(parseForm(authInputs.logout, form({ scope: "others" })).success, false);
   assert.equal(parseForm(authInputs.reset, form({ password: "x".repeat(4097) })).success, false);
   assert.equal(parseForm(authInputs.signup, {}).success, false);
@@ -133,8 +135,8 @@ test("OAuth callback exchanges only a valid code and ignores inbound host and pr
       "@/lib/supabase/server": {
         createClient: async () => ({
           auth: {
-            exchangeCodeForSession: async (code) => {
-              received.push(code);
+            exchangeCodeForSession: async (code, options) => {
+              received.push({ code, options });
               return {
                 data: {
                   session: {},
@@ -157,6 +159,7 @@ test("OAuth callback exchanges only a valid code and ignores inbound host and pr
     "code=abcdefghij012345&code=duplicate",
     "error=access_denied&error_description=synthetic-private",
     "code=abcdefghij012345&type=recovery",
+    "code=abcdefghij012345&sb_flow_id=%2Fvar%2Finvalid",
   ]) {
     const result = await GET(new Request(`https://inbound.example.test/auth/callback?${query}`));
     assert.equal(result.headers.get("location"), `${origin}/auth/error?issue=google`);
@@ -164,13 +167,15 @@ test("OAuth callback exchanges only a valid code and ignores inbound host and pr
   assert.deepEqual(received, []);
   const result = await GET(
     new Request(
-      "https://inbound.example.test:8888/auth/callback?code=abcdefghij012345&next=%2F%2Fexample.test",
+      "https://inbound.example.test:8888/auth/callback?code=abcdefghij012345&next=%2F%2Fexample.test&sb_flow_id=safe_fixture_flow",
       {
         headers: { "x-forwarded-host": "other.example.test", Host: "other.example.test" },
       },
     ),
   );
-  assert.deepEqual(received, ["abcdefghij012345"]);
+  assert.deepEqual(received, [
+    { code: "abcdefghij012345", options: { flowId: "safe_fixture_flow" } },
+  ]);
   assert.equal(result.headers.get("location"), `${origin}/dashboard`);
   assert.match(result.headers.get("cache-control"), /no-store/);
   assert.equal(result.headers.get("referrer-policy"), "no-referrer");

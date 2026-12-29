@@ -6,7 +6,7 @@ BulkMailer is a pre-release app for preparing personalized email campaigns. The 
 | --- | --- |
 | Repository and tooling | Independent npm packages for Next.js in `frontend/` and Express in `backend/`. New TypeScript modules use strict checks. |
 | Templates and campaign drafts | Implemented. Action tests use stubs, and the PostgreSQL tests exercise draft persistence, rollback, and RLS. |
-| Sign-in and Gmail connection | Implemented with open [security findings](SECURITY_FINDINGS.md). Signed-out route checks are local. Hosted authenticated behavior remains unverified. |
+| Sign-in and Gmail connection | Phase 3 implements email registration, password sign-in, Google PKCE, link-based signup verification and recovery, and local/global logout. Gmail sender authorization remains its separate Phase 5 boundary. Follow the [security register](SECURITY_FINDINGS.md) for hosted verification and release gaps. |
 | Analytics and delivery | Basic dashboard statistics exist. Delivery, scheduling, and full analytics remain pending. |
 | Engineering foundation | Phase 1 local implementation complete. Hosted CI verification is pending. |
 | Backend | Phase 2 implements liveness, independent bearer verification, and a server-only Next.js client. Existing operations still use the frontend paths. See the [completion report](phases/phase-2-completion.md). |
@@ -26,4 +26,10 @@ Recovery starts at `c0d0cb3` and the later local checkpoints. Review intervening
 
 ## Phase 2 boundary
 
-Phase 2 starts from `5f208bc`. The backend and the Next.js client communicate in isolated tests with synthetic session and Auth fixtures. The original frontend UI, routes, feature implementations and PostgreSQL schema stay at the Phase 1 baseline. The [completion report](phases/phase-2-completion.md) records the Windows and isolated Linux results, checkpoints, and remaining release gates. The next phase is authentication and authorization after separate owner approval. Public deployment and live credential verification remain pending.
+Phase 2 starts from `5f208bc`. The backend and the Next.js client communicate in isolated tests with synthetic session and Auth fixtures. The [completion report](phases/phase-2-completion.md) records the Windows and isolated Linux results, checkpoints, and remaining release gates.
+
+## Phase 3 boundary
+
+Protected application actions independently require verified email under the existing user-scoped access and RLS. Express independently checks bearer identity. Auth forms submit through native Server Action POSTs and share the landing page's Montserrat theme. The database schema and unrelated feature implementations were preserved. See the [Phase 3 report](phases/phase-3-completion.md) for test evidence and the [auth configuration guide](AUTH_DEPLOYMENT.md) for pre-release owner actions. Phase 4 requires separate approval.
+
+Final Phase 3 owner-approved UI and workflow verification completed on 2026-12-29. The [completion report](phases/phase-3-completion.md) records current complete-suite results, approved hosted-account evidence, the isolated 38-pixel arrow raster difference and unresolved release requirements. The only UI addition after approval is the owner-requested Forgot Password left brand card. Public release and Phase 4 remain unauthorized.

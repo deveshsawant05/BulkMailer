@@ -3,10 +3,10 @@
 import { createClient as createSupabaseClient, type AuthError } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
 import { getAuthOrigin, getCaptchaSiteKey, getRecoverySigningKey } from "@/lib/auth/config";
-import { authInputs, parseForm } from "@/lib/auth/input";
+import { authInputs, parseForm, emailLinkToken, PENDING_SIGNUP_COOKIE } from "@/lib/auth/input";
 import { hasVerifiedEmail } from "@/lib/auth/provider-user";
 import {
-  clearRecoveryCookie,
+  clearAuthLinkCookie,
   clearRecoveryProof,
   createRecoveryState,
   getRecoveryProof,
@@ -19,11 +19,11 @@ import { authDestination } from "@/lib/auth/routes";
 import { getPublicSupabaseConfig } from "@/lib/config/public";
 import { createClient } from "@/lib/supabase/server";
 
-type Field = "firstName" | "lastName" | "email" | "password" | "code";
+type Field = "firstName" | "lastName" | "email" | "password";
 export type AuthResult =
   | { kind: "error"; message: string; field?: Field }
   | { kind: "navigate"; to: string }
-  | { kind: "code" | "sent" | "cleanup" };
+  | { kind: "sent" | "cleanup" };
 
 const UNAVAILABLE: AuthResult = {
   kind: "error",
@@ -33,16 +33,15 @@ const INVALID_LOGIN: AuthResult = {
   kind: "error",
   message: "Sign-in couldn’t be completed. Check your credentials or use another way to sign in.",
 };
-const INVALID_CODE: AuthResult = {
+const INVALID_VERIFICATION: AuthResult = {
   kind: "error",
-  field: "code",
-  message: "This code is invalid or expired. Check the code or request a new one.",
+  message: "This verification link is invalid or expired. Request a new link.",
 };
 const RECOVERY_ERROR: AuthResult = {
   kind: "error",
   message: "This reset link is invalid or expired. Request a new reset link.",
 };
-const FIELDS = new Set<unknown>(["firstName", "lastName", "email", "password", "code"]);
+const FIELDS = new Set<unknown>(["firstName", "lastName", "email", "password"]);
 
 async function trustedOrigin() {
   const origin = getAuthOrigin();
@@ -85,6 +84,34 @@ function operationError(error: AuthError): AuthResult | undefined {
   }
 }
 
+// Account-specific outcomes share the same response. Configuration and transport
+// failures get retry feedback without exposing provider diagnostics.
+function emailRequestError(error: AuthError): AuthResult {
+  switch (error.code) {
+    case "user_not_found":
+    case "user_already_exists":
+    case "email_exists":
+    case "email_address_not_authorized":
+    case "over_email_send_rate_limit":
+      return { kind: "sent" };
+    default:
+      return operationError(error) ?? UNAVAILABLE;
+  }
+}
+
+function createEmailLinkAuth() {
+  const { url, key } = getPublicSupabaseConfig();
+  const { auth } = createSupabaseClient(url, key, {
+    auth: {
+      flowType: "implicit",
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+  return auth;
+}
+
 export async function passwordSignIn(form: FormData): Promise<AuthResult> {
   const parsed = parseForm(authInputs.login, form);
   if (!parsed.success) return invalidInput(parsed.error);
@@ -114,7 +141,8 @@ export async function passwordSignIn(form: FormData): Promise<AuthResult> {
 export async function register(form: FormData): Promise<AuthResult> {
   const parsed = parseForm(authInputs.signup, form);
   if (!parsed.success) return invalidInput(parsed.error);
-  if (!(await trustedOrigin())) return UNAVAILABLE;
+  const origin = await trustedOrigin();
+  if (!origin) return UNAVAILABLE;
   const { email, password, firstName, lastName, captchaToken } = parsed.data;
   const captcha = captchaError(captchaToken);
   if (captcha) return captcha;
@@ -126,6 +154,7 @@ export async function register(form: FormData): Promise<AuthResult> {
       password,
       options: {
         captchaToken,
+        emailRedirectTo: new URL("/auth/verify/link", origin).href,
         data: { first_name: firstName, last_name: lastName, name: `${firstName} ${lastName}` },
       },
     });
@@ -136,71 +165,54 @@ export async function register(form: FormData): Promise<AuthResult> {
         message: "Choose a stronger password that meets the requirements.",
       };
     }
-    if (error) return operationError(error) ?? { kind: "code" };
+    if (error) return emailRequestError(error);
     if (data.session) {
       // Confirmation must be enabled at the provider. Never accept an auto-confirmed signup session.
       await auth.signOut({ scope: "local" });
       return UNAVAILABLE;
     }
-    return { kind: "code" };
+    return { kind: "sent" };
   } catch {
     return UNAVAILABLE;
   }
 }
 
-export async function requestEmailCode(form: FormData): Promise<AuthResult> {
-  const parsed = parseForm(authInputs.emailRequest, form);
-  if (!parsed.success) return invalidInput(parsed.error);
-  if (!(await trustedOrigin())) return UNAVAILABLE;
-  return sendEmailCode(parsed.data.email, "login", parsed.data.captchaToken);
-}
-
-export async function resendEmailCode(form: FormData): Promise<AuthResult> {
+export async function resendSignupLink(form: FormData): Promise<AuthResult> {
   const parsed = parseForm(authInputs.resend, form);
   if (!parsed.success) return invalidInput(parsed.error);
-  if (!(await trustedOrigin())) return UNAVAILABLE;
-  return sendEmailCode(parsed.data.email, parsed.data.flow, parsed.data.captchaToken);
-}
-
-async function sendEmailCode(
-  email: string,
-  flow: "signup" | "login",
-  captchaToken?: string,
-): Promise<AuthResult> {
+  const origin = await trustedOrigin();
+  if (!origin) return UNAVAILABLE;
+  const { email, captchaToken } = parsed.data;
   const captcha = captchaError(captchaToken);
   if (captcha) return captcha;
   try {
     const { auth } = await createClient();
-    const { error } =
-      flow === "signup"
-        ? await auth.resend({ email, type: "signup", options: { captchaToken } })
-        : await auth.signInWithOtp({ email, options: { shouldCreateUser: false, captchaToken } });
-    return (error && operationError(error)) || { kind: "code" };
+    const { error } = await auth.resend({
+      email,
+      type: "signup",
+      options: { captchaToken, emailRedirectTo: new URL("/auth/verify/link", origin).href },
+    });
+    return error ? emailRequestError(error) : { kind: "sent" };
   } catch {
     return UNAVAILABLE;
   }
 }
 
-export async function verifyEmailCode(form: FormData): Promise<AuthResult> {
-  const parsed = parseForm(authInputs.verify, form);
-  if (!parsed.success) return invalidInput(parsed.error);
-  if (!(await trustedOrigin())) return UNAVAILABLE;
-  const { email, code, flow, next } = parsed.data;
+export async function confirmSignupLink(): Promise<AuthResult> {
+  const origin = await trustedOrigin();
+  if (!origin) return UNAVAILABLE;
+  const token = emailLinkToken((await cookies()).get(PENDING_SIGNUP_COOKIE)?.value ?? null);
+  if (!token) return INVALID_VERIFICATION;
 
   try {
-    const { auth } = await createClient();
-    // The narrower SDK types prevent a signup credential from being used in the login form.
-    const { data, error } = await auth.verifyOtp({
-      email,
-      token: code,
-      type: flow === "signup" ? "signup" : "magiclink",
-    });
-    if (error) return operationError(error) ?? INVALID_CODE;
-    if (!data.session || !hasVerifiedEmail(data.user)) {
-      if (data.session) await auth.signOut({ scope: "local" });
-      return INVALID_CODE;
-    }
-    return { kind: "navigate", to: authDestination(next) };
+    // Verify email ownership without replacing an existing browser session.
+    const auth = createEmailLinkAuth();
+    const { data, error } = await auth.verifyOtp({ type: "signup", token_hash: token });
+    if (error && isUnavailable(error)) return UNAVAILABLE;
+    await clearAuthLinkCookie(PENDING_SIGNUP_COOKIE, origin);
+    if (data.session) await auth.signOut({ scope: "local" });
+    if (error || !hasVerifiedEmail(data.user)) return INVALID_VERIFICATION;
+    return { kind: "navigate", to: "/auth/login?notice=email-verified" };
   } catch {
     return UNAVAILABLE;
   }
@@ -256,14 +268,14 @@ export async function requestPasswordRecovery(form: FormData): Promise<AuthResul
   if (captcha) return captcha;
 
   try {
-    const { auth } = await createClient();
     const link = new URL("/auth/recovery/link", origin);
     link.searchParams.set("state", createRecoveryState(key, email));
-    const { error } = await auth.resetPasswordForEmail(email, {
+    // This email contains a token hash, so a PKCE verifier in the requesting browser is unnecessary.
+    const { error } = await createEmailLinkAuth().resetPasswordForEmail(email, {
       redirectTo: link.href,
       captchaToken,
     });
-    return (error && operationError(error)) || { kind: "sent" };
+    return error ? emailRequestError(error) : { kind: "sent" };
   } catch {
     return UNAVAILABLE;
   }
@@ -278,23 +290,20 @@ export async function confirmPasswordRecovery(): Promise<AuthResult> {
 
   try {
     // Isolate verification from the browser session until the purpose and recipient are verified.
-    const { url, key: publishableKey } = getPublicSupabaseConfig();
-    const verifier = createSupabaseClient(url, publishableKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
-    const { data, error } = await verifier.auth.verifyOtp({
+    const verifier = createEmailLinkAuth();
+    const { data, error } = await verifier.verifyOtp({
       type: "recovery",
       token_hash: pending.token,
     });
     if (error && isUnavailable(error)) return UNAVAILABLE;
-    await clearRecoveryCookie(PENDING_RECOVERY_COOKIE, origin);
+    await clearAuthLinkCookie(PENDING_RECOVERY_COOKIE, origin);
     if (
       error ||
       !data.session ||
       !hasVerifiedEmail(data.user) ||
       !matchesRecoveryRecipient(key, pending.recipient, data.user.email)
     ) {
-      if (data.session) await verifier.auth.signOut({ scope: "local" });
+      if (data.session) await verifier.signOut({ scope: "local" });
       return RECOVERY_ERROR;
     }
     const { auth } = await createClient();
@@ -377,7 +386,7 @@ export async function logout(form: FormData): Promise<AuthResult> {
     const { error } = await auth.signOut({ scope: parsed.data.scope });
     if (error) return { kind: "error", message: "Sign-out couldn’t be confirmed. Try again." };
     await clearRecoveryProof(origin);
-    await clearRecoveryCookie(PENDING_RECOVERY_COOKIE, origin);
+    await clearAuthLinkCookie(PENDING_RECOVERY_COOKIE, origin);
     return { kind: "navigate", to: "/auth/login" };
   } catch {
     return UNAVAILABLE;

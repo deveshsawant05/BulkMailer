@@ -12,9 +12,15 @@ export async function GET(request: Request) {
 
   try {
     const supabase = await createClient();
-    const { data, error } = await supabase.auth.exchangeCodeForSession(callback.code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(
+      callback.code,
+      callback.flowId ? { flowId: callback.flowId } : undefined,
+    );
     if (error || !data.session) return failure();
-    if (!hasVerifiedEmail(data.user)) {
+    if (
+      ("redirectType" in data && data.redirectType === "recovery") ||
+      !hasVerifiedEmail(data.user)
+    ) {
       await supabase.auth.signOut({ scope: "local" });
       return failure();
     }

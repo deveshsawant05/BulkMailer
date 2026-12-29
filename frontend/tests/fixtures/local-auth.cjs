@@ -42,6 +42,7 @@ async function localAuth(t) {
   config.auth.site_url = origin;
   config.auth.additional_redirect_urls = [
     `${origin}/auth/callback`,
+    `${origin}/auth/verify/link`,
     `${origin}/auth/recovery/link`,
   ];
 
@@ -121,8 +122,10 @@ async function localAuth(t) {
   } catch (error) {
     const diagnostic = String(error.stderr ?? "");
     const cliCode = diagnostic.match(/"code":"([A-Za-z][A-Za-z0-9_]+)"/)?.[1];
-    const reason = error.killed ? "start timed out" : cliCode ?? "startup command failed";
-    throw new Error(`Could not start isolated Supabase CLI ${CLI} project ${projectId} (${reason})`);
+    const reason = error.killed ? "start timed out" : (cliCode ?? "startup command failed");
+    throw new Error(
+      `Could not start isolated Supabase CLI ${CLI} project ${projectId} (${reason})`,
+    );
   }
   const publishableKey = settings.PUBLISHABLE_KEY || settings.ANON_KEY;
   if (!publishableKey)

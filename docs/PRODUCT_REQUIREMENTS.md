@@ -4,7 +4,7 @@ BulkMailer is an individual-focused SaaS for preparing and delivering personaliz
 
 | Area | Approved requirement | Implemented | Planned |
 | --- | --- | --- | --- |
-| Application identity | Email/password and Google sign-in for individual users. | Supabase sign-in, verification, recovery, and Google sign-in paths. | Harden auth inputs, redirects, and ownership in the auth phase. |
+| Application identity | Public signup with first name, last name, email and an eight-character minimum password. Signup verification and password recovery use single-use email links and explicit confirmation. Login uses email and password or Google. Google accounts do not require a password. | Supabase SSR authentication, verified-email access, and separate current-device and all-device logout. | The approved flow has no passwordless email login, code entry, or mandatory onboarding. Verify hosted delivery, session behavior and direct-provider profile completeness before release. |
 | Gmail | Authorize a Gmail sender separately and offer free Gmail API delivery within applicable product and provider limits. | Gmail authorization routes and connection metadata. | Harden authorization and token storage before delivery. |
 | Templates | Reuse templates and personalize messages for each recipient. Offer standard and visual editors. Tiptap and Unlayer are the intended direction. | Template persistence, Unlayer visual editing, and existing personalization input. | Tiptap integration and preview isolation. |
 | Recipients and files | Support CSV-based recipient import and per-recipient attachments. | Campaign drafts accept manually supplied recipient data. | CSV import, personalized delivery, and attachment management. |
@@ -18,3 +18,7 @@ BulkMailer is an individual-focused SaaS for preparing and delivering personaliz
 Pricing, quotas, attachment limits, subscription rules, and campaign state transitions require owner decisions before implementation. Consult [project status](PROJECT_STATUS.md) for verification evidence. An implemented path can still require security remediation or authenticated provider testing before release.
 
 The Phase 2 identity check is an engineering integration endpoint. No product profile screen or account-management requirements were added in this phase.
+
+## Phase 3 acceptance evidence
+
+The owner approved the authentication interface. Forgot Password also uses the shared left brand card at the owner’s request. On 2026-12-29, the explicitly approved owner account completed hosted registration, email-link confirmation, password login, Google callback, recovery email and password reset; current-device logout and the separate all-device confirmation returned to sign-in. The owner entered credentials privately. Production deployment controls and provider-level profile completeness remain release requirements; see the [completion report](phases/phase-3-completion.md).

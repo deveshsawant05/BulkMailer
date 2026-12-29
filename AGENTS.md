@@ -8,3 +8,7 @@
 - Keep credentials and tokens out of output, logs, fixtures, and Git. Use synthetic inputs and disposable databases. Never send real email during verification or run destructive operations against an existing database.
 - Work on local `main` unless instructed otherwise. Commit only when authorized. Do not rewrite history, discard changes, push, deploy, or use hosted Supabase, Vercel, AWS, Google Cloud, or other connected infrastructure without explicit approval.
 - Run relevant [checks](docs/TESTING.md) and report actual PASS, FAIL, BLOCKED, or UNVERIFIED outcomes. Update affected documentation and stop at the authorized phase boundary.
+- Treat simplicity and maintainability as requirements. Prefer existing framework capabilities and supported provider APIs. Add abstractions only for a demonstrated need.
+- Use the original Montserrat landing page as BulkMailer's visual reference and follow the [shared theme](docs/UI_UX.md) for new interfaces. Get explicit owner approval for global font, palette or brand changes.
+- Keep feature-specific UI work within the approved scope. Preserve unrelated features, workflows and visual behavior.
+- Render sensitive forms with a native POST path that stays safe before hydration and when JavaScript is unavailable. Validate input and authorization on the server.

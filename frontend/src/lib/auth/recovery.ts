@@ -3,7 +3,7 @@ import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { getAuthOrigin, getRecoverySigningKey } from "@/lib/auth/config";
-import { recoveryToken } from "@/lib/auth/input";
+import { emailLinkToken } from "@/lib/auth/input";
 import { hasVerifiedEmail } from "@/lib/auth/provider-user";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -47,7 +47,7 @@ export function validateRecoveryState(key: Buffer, state: string | null) {
 
 export function readPendingRecovery(key: Buffer, value: string | undefined) {
   const [hash, state, extra] = value?.split(":") ?? [];
-  const token = recoveryToken(hash ?? null);
+  const token = emailLinkToken(hash ?? null);
   const recipient = validateRecoveryState(key, state ?? null);
   if (token && recipient && extra === undefined) return { token, recipient };
 }
@@ -56,7 +56,7 @@ export function matchesRecoveryRecipient(key: Buffer, recipient: string, email: 
   return sameSignature(recipient, emailTag(key, email));
 }
 
-export function recoveryCookieOptions(origin: string) {
+export function authLinkCookieOptions(origin: string) {
   return {
     httpOnly: true,
     secure: new URL(origin).protocol === "https:",
@@ -85,15 +85,15 @@ export async function setRecoveryProof(
 ) {
   const expiresAt = Math.floor(Date.now() / 1000) + RECOVERY_MAX_AGE;
   const value = `${stage}.${expiresAt}.${signature(key, stage, expiresAt, userId, accessToken)}`;
-  (await cookies()).set(RECOVERY_PROOF_COOKIE, value, recoveryCookieOptions(origin));
+  (await cookies()).set(RECOVERY_PROOF_COOKIE, value, authLinkCookieOptions(origin));
 }
 
-export async function clearRecoveryCookie(name: string, origin: string) {
-  (await cookies()).set(name, "", { ...recoveryCookieOptions(origin), maxAge: 0 });
+export async function clearAuthLinkCookie(name: string, origin: string) {
+  (await cookies()).set(name, "", { ...authLinkCookieOptions(origin), maxAge: 0 });
 }
 
 export async function clearRecoveryProof(origin: string) {
-  await clearRecoveryCookie(RECOVERY_PROOF_COOKIE, origin);
+  await clearAuthLinkCookie(RECOVERY_PROOF_COOKIE, origin);
 }
 
 export async function getRecoveryProof(supabase: Awaited<ReturnType<typeof createClient>>) {

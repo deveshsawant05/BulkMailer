@@ -18,28 +18,24 @@
     "site_url": "http://127.0.0.1:3000",
     "additional_redirect_urls": [
       "http://127.0.0.1:3000/auth/callback",
+      "http://127.0.0.1:3000/auth/verify/link",
       "http://127.0.0.1:3000/auth/recovery/link"
     ],
     "enable_signup": true,
     "enable_anonymous_sign_ins": false,
     "enable_manual_linking": false,
-    "minimum_password_length": 12,
+    "minimum_password_length": 8,
     "rate_limit": { "email_sent": 30, "sign_in_sign_ups": 30, "token_verifications": 30 },
     "email": {
       "enable_signup": true,
       "enable_confirmations": true,
       "require_current_password": true,
       "max_frequency": "60s",
-      "otp_length": 6,
       "otp_expiry": 600,
       "template": {
         "confirmation": {
           "subject": "Verify your BulkMailer email",
           "content_path": "./supabase/templates/signup.html"
-        },
-        "magic_link": {
-          "subject": "Your BulkMailer sign-in code",
-          "content_path": "./supabase/templates/sign-in-code.html"
         },
         "recovery": {
           "subject": "Reset your BulkMailer password",
