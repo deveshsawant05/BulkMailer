@@ -12,3 +12,21 @@
 - Before implementing or modifying user-facing functionality, read and follow the authoritative [UI/UX design standard](docs/UI_UX.md) and inspect the relevant shared components. Preserve BulkMailer's palette, Montserrat interface, Genty Sans logo, original landing page and approved authentication. Reuse shared components for compact, responsive, accessible authenticated layouts, without breadcrumbs. Treat references as visual guidance within approved scope. Verify affected UI at desktop and mobile sizes and report deviations with screenshots or equivalent evidence. Get explicit owner approval for global font, palette or brand changes.
 - Keep feature-specific UI work within the approved scope. Preserve unrelated features, workflows and visual behavior.
 - Render sensitive forms with a native POST path that stays safe before hydration and when JavaScript is unavailable. Validate input and authorization on the server.
+
+## Execution efficiency and owner approvals
+
+BulkMailer is a solo-developed pre-release SaaS. Keep development and verification proportionate to the project's scale.
+
+Once a phase's implementation scope is approved, execute all authorized implementation, configuration, testing, remediation and documentation work without requesting repetitive intermediate approvals.
+
+Batch related operations and minimize unnecessary tool calls, repeated investigations, redundant test executions and documentation checkpoints.
+
+Continue independent work when an environmental blocker prevents one operation.
+
+Request owner intervention only for genuine unresolved product decisions, unavailable access, actions outside the approved scope, material architecture changes or risks to resources that must be preserved.
+
+Do not confuse excessive procedural caution with security. Maintain meaningful security and acceptance checks while avoiding unnecessary ceremony.
+
+Return one consolidated completion report per phase where practical.
+
+Never treat execution efficiency as permission to skip security verification, conceal failures or exceed the owner's authorization.

@@ -85,6 +85,7 @@ test("real PostgreSQL pools isolate requests, roll back failures and enforce dis
     await admin.query(`
       create role fixture_app login password '${password}' in role bulkmailer_app;
       create role fixture_writer login password '${writerPassword}' in role bulkmailer_gmail_writer;
+      revoke usage on schema auth from bulkmailer_app;
     `);
     await admin.query("insert into auth.users (id) values ($1), ($2)", [owner, other]);
     const env = {
@@ -120,10 +121,18 @@ test("real PostgreSQL pools isolate requests, roll back failures and enforce dis
         .expect(404),
     ]);
 
-    // The query deliberately relies on RLS alone. Hold both clients at once, then alternate.
+    const draft = await asPrimary(app.post("/api/v1/campaigns"))
+      .send({ ...template, template_id: saved.body.data.id, recipients: ["fixture@example.test"] })
+      .expect(200);
+    assert.equal(draft.body.data.gmail_connection_id, null);
+    assert.equal(draft.body.data.recipient_count, 1);
+
+    // The template query relies on RLS alone. Hold both clients at once, then alternate.
+    const connectionIdentity = `select pg_backend_pid() as pid,
+      nullif(current_setting('request.jwt.claim.sub', true), '') as uid`;
     const list = (userId) =>
       asOwner(database, userId, async (query) => {
-        const { rows } = await query("select pg_backend_pid() as pid, auth.uid() as uid");
+        const { rows } = await query(connectionIdentity);
         const templates = await query("select id from public.templates order by id");
         return { ...rows[0], ids: templates.rows.map(({ id }) => id) };
       });
@@ -133,7 +142,7 @@ test("real PostgreSQL pools isolate requests, roll back failures and enforce dis
     assert.deepEqual([first.ids, second.ids], [[saved.body.data.id], []]);
     const reused = await database.connect();
     try {
-      const { rows } = await reused.query("select pg_backend_pid() as pid, auth.uid() as uid");
+      const { rows } = await reused.query(connectionIdentity);
       assert.ok([first.pid, second.pid].includes(rows[0].pid));
       assert.equal(rows[0].uid, null);
     } finally {
