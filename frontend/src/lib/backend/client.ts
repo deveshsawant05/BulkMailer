@@ -71,9 +71,10 @@ export const persistenceResult = {
 };
 
 async function persistenceFetch(path: string, method: string, body?: unknown, bridgeKey?: string) {
+  // Read the request cookies even when the backend origin is unavailable at build time.
+  const supabase = await createClient();
   const endpoint = getEndpoint(`/api/v1/${path}`);
   if (!endpoint) throw new Error("Application data is temporarily unavailable.");
-  const supabase = await createClient();
   const { data, error } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (error || !token) throw new Error("Sign in to continue.");

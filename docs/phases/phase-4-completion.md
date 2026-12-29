@@ -24,6 +24,7 @@ Phase 4 began from clean local `main` at `d7002e1`. The owner authorized replace
 
 - **PASS**. 16 frontend unit, 7 PGlite database and migration, 20 backend, 8 cross-service, 23 Chromium, 14 compilation-security and 1 real PostgreSQL 17.12 integration test. The real PostgreSQL probe includes the hosted restriction on explicit access to the `auth` schema.
 - **PASS**. Frontend and backend lint, type checks, formatting and production builds. Both npm audits reported zero vulnerabilities. Actionlint, redacted Gitleaks history and staged checks, and Git whitespace checks passed.
+- **PASS**. After legacy removal, the build initially prerendered three authenticated data pages when the Express URL was unavailable to production code. The fixed client reads request cookies before checking the backend URL. The rebuilt campaign list, dashboard and template list render dynamically. Cross-service, browser and backend-client compilation checks passed again.
 - **Closed**. SEC-003 for the development cutover. SEC-001, SEC-002 and SEC-009 remain open alongside the other release items in the [security register](../SECURITY_FINDINGS.md).
 - Real Gmail grants and campaign delivery were outside the acceptance run. The seven original Auth accounts were preserved. Earlier Google login and email lifecycle evidence is in the [Phase 3 report](phase-3-completion.md).
 
