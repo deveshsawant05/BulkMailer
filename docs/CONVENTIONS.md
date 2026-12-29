@@ -32,7 +32,7 @@ Use names such as `campaignDraft` or `oauthResponse` when `data`, `temp`, or `ha
 | [`frontend/src/lib/`](../frontend/src/lib/) | Shared helpers and external integration adapters. Keep dedicated integration code in a named folder, as with `supabase/` and `gmail/`. |
 | [`frontend/`](../frontend/) | Next.js, TypeScript, lint, formatting, and package configuration. Keep repository-wide editor and Git settings at the root. |
 | [`backend/`](../backend/) | Express application, runtime config, middleware, feature modules, HTTP contract, and tests. Keep its npm install and lockfile independent. |
-| [`supabase/schema.sql`](../supabase/schema.sql) and `docs/` | Database setup and engineering documentation, respectively. |
+| [`supabase/migrations/`](../supabase/migrations/) and `docs/` | Versioned database schema and engineering documentation, respectively. |
 
 As features grow, group their components, domain types, validation, and server-side rules by feature. Keep types close to their consumers and move them to a shared module only when multiple consumers need the same contract. Place feature tests near the code they verify once the test layout is approved, with cross-feature smoke tests in the agreed frontend test location. Create directories when they have a clear owner and actual content.
 

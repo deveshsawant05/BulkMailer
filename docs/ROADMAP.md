@@ -34,4 +34,4 @@ See [project status](PROJECT_STATUS.md) for completed work and [security finding
 | Billing administration | Phase 13 |
 | Final retention and cleanup verification | Phase 15 |
 
-These placements do not authorize runtime implementation. Phase 4 progress and verification are tracked in the [local checkpoint](phases/phase-4-progress.md).
+These placements require separate feature approval. The [Phase 4 completion report](phases/phase-4-completion.md) records the hosted database cutover and the accepted persistence boundary.

@@ -1,13 +1,13 @@
 # BulkMailer
 
-BulkMailer is a pre-release app for reusable email templates and personalized campaign drafts. It supports Supabase sign-in, email verification and recovery, Google sign-in, separate Gmail sender authorization, template editing in Unlayer, and basic dashboard statistics. The standalone Express service provides liveness and an authenticated identity check. Delivery, scheduling, and workers remain pending. The app is offline and public deployment is blocked by [open security findings](docs/SECURITY_FINDINGS.md).
+BulkMailer is a pre-release app for reusable email templates and personalized campaign drafts. It supports Supabase sign-in, email verification and recovery, Google sign-in, separate Gmail sender authorization, template editing in Unlayer, and basic dashboard statistics. Express owns application data persistence. Delivery, scheduling and workers remain pending. The app is offline for public use and public deployment is blocked by [open security findings](docs/SECURITY_FINDINGS.md).
 
 ## Local setup
 
-The Next.js application lives in `frontend/` and uses the hosted Supabase project configured in `frontend/.env.local`. Reuse the existing settings if they are already configured. The legacy database setup script is [supabase/schema.sql](supabase/schema.sql).
+The Next.js application lives in `frontend/` and uses the Supabase Auth project configured in `frontend/.env.local`. Express lives in `backend/` and uses two separately restricted PostgreSQL connections to the same project. Reuse the existing configuration if available.
 
-1. Install Node.js 22 or newer, then run `cd frontend` and `npm ci`.
-2. For a fresh hosted Supabase project, run `supabase/schema.sql` once in its SQL editor. Use the existing schema if the project is already initialized.
+1. Install Node.js 24.15.0 and run `npm ci` in each package.
+2. For a fresh authorized Supabase project, use the [versioned database migrations](supabase/migrations/). The configured development project already has the Phase 4 schema. [Database inventory](docs/DATABASE.md)
 3. Copy [frontend/.env.example](frontend/.env.example) to the ignored `frontend/.env.local`. Set the hosted Supabase project URL, publishable key, and `AUTH_APP_ORIGIN`. Use `http://127.0.0.1:3001` if port 3000 is occupied. Set `AUTH_RECOVERY_SIGNING_KEY` to enable password recovery.
 4. Verify the Supabase key type before running the app or building with real configuration. Keep credentials out of Git, logs, and coding-agent conversations. Use an authorized private channel when you need to share them.
 5. From `frontend/`, run `npm run dev -- --hostname 127.0.0.1 --port 3000` for the usual development origin. Enable Google in Supabase, add `http://127.0.0.1:3000/auth/callback`, `http://127.0.0.1:3000/auth/verify/link`, and `http://127.0.0.1:3000/auth/recovery/link` to the Supabase redirect allowlist, and register your Supabase project's OAuth callback with Google. Keep the Google client secret in Supabase. [Auth configuration](docs/AUTH_DEPLOYMENT.md)
@@ -16,11 +16,11 @@ From `frontend/`, use `npm run lint` and `npm run build` to check changes. Campa
 
 Application registration, login, and recovery use the trusted `AUTH_APP_ORIGIN`. Configure it and a separate recovery signing key privately with [the frontend environment example](frontend/.env.example). For local authentication testing and hosted release prerequisites, use the [testing guide](docs/TESTING.md) and [authentication configuration guide](docs/AUTH_DEPLOYMENT.md).
 
-### Optional Express backend
+### Express backend
 
-From `backend/`, use Node.js 24.15.0 and run `npm ci`. Configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` privately using [backend/.env.example](backend/.env.example), then run `npm run dev`. The default listener is `127.0.0.1:4000`. Run `npm run build` and `npm start` for compiled startup. The [backend guide](backend/README.md) documents local binding and verification. The [API contract](backend/openapi.yaml) describes `GET /health` and `GET /api/v1/me`.
+Configure database URLs, Supabase Auth settings and the bridge key privately using [backend/.env.example](backend/.env.example). Start Express from `backend/` with `npm run dev`. The development listener defaults to `127.0.0.1:4000`. Set `NODE_EXTRA_CA_CERTS` to the verified provider CA before startup when required by the endpoint. Use `npm run build` and `npm start` for compiled startup. [Backend guide](backend/README.md), [API contract](backend/openapi.yaml)
 
-`BACKEND_BASE_URL` is an optional server-only frontend setting for consumers of the [API client](frontend/src/lib/backend/client.ts). Loopback HTTP is allowed in development and tests. Use HTTPS for production. Current Next.js screens and actions can run with the backend stopped and the setting omitted.
+Set the server-only frontend `BACKEND_BASE_URL` to `http://127.0.0.1:4000` in development and share `BULKMAILER_GMAIL_BRIDGE_KEY` with the backend. Use HTTPS in production. Templates, campaigns, sender metadata and dashboard actions require Express. [API client](frontend/src/lib/backend/client.ts)
 
 ### Supabase public configuration
 
@@ -46,6 +46,6 @@ Use Node.js 24.15.0 and its bundled npm to reproduce CI for both packages. Each 
 
 - `frontend/` holds the Next.js app, npm tooling, and tests.
 - `backend/` holds the independently installable Express app, OpenAPI contract, and HTTP tests.
-- `supabase/` holds a setup script for a fresh database. Review [database requirements](docs/DATABASE.md) before applying it.
+- `supabase/migrations/` holds the schema and permissions for a fresh application database. [Database requirements](docs/DATABASE.md)
 - `docs/` holds [architecture](docs/ARCHITECTURE.md), [status](docs/PROJECT_STATUS.md), [roadmap](docs/ROADMAP.md), [conventions](docs/CONVENTIONS.md), [UI standards](docs/UI_UX.md), [technical debt](docs/TECHNICAL_DEBT.md), [security](docs/SECURITY.md), and [CI](docs/CI.md) guidance.
 - [AGENTS.md](AGENTS.md) and the [handoff](docs/HANDOFF.md) guide coding sessions. The [product requirements](docs/PRODUCT_REQUIREMENTS.md) track scope and open decisions.

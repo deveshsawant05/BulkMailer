@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: BulkMailer backend
   version: 0.1.0
-  description: Liveness and verified identity are always available. Phase 4 data routes require explicitly configured PostgreSQL persistence.
+  description: Express is the application data authority. Business routes require restricted PostgreSQL persistence and a verified Supabase user. The internal Gmail credential route also requires the server bridge key and its dedicated database writer.
 paths:
   /health:
     get:

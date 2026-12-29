@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | ARCH-001 | Strict TypeScript covers TypeScript modules. Existing JSX and JS are outside global `checkJs`. | Incremental migration in relevant feature phases. |
 | ARCH-002 | The dashboard, campaign and template actions now share the [verified-user helper](../frontend/src/lib/supabase/identity.ts). | Resolved for these application actions in Phase 3. Gmail sender authorization remains a separate Phase 5 boundary. |
-| ARCH-003 | [Supabase clients](../frontend/src/lib/supabase/) omit database schema types. | Open. SQL foundations exist locally. Typed persistence and runtime validation await the Express cutover. |
+| ARCH-003 | [Supabase clients](../frontend/src/lib/supabase/) serve Auth. Express SQL uses explicit projections and the Next server client validates the wire DTOs. | Phase 4 removes frontend business-data queries. Review the benefit of generated database types when later phases expand SQL access. |
 | ARCH-004 | [Campaign updates](../frontend/src/app/actions/campaigns.ts) use an `any` payload. | Phase 9 alongside campaign validation and persistence review. |
 | ARCH-005 | The [Unlayer wrapper](../frontend/src/components/templates/unlayer-email-builder.jsx) leaves editor interfaces weakly typed. | Phase 6 using supported editor types. |
 | ARCH-006 | [`TemplateForm`](../frontend/src/components/templates/template-form.jsx) coordinates input, editor state, rendering, and writes. | Phase 6 when feature responsibilities are reviewed. |

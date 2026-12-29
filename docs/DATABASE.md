@@ -1,19 +1,24 @@
 # Database
 
-The configured deployment still uses the legacy snapshot below. The Phase 4 migration chain has passed fresh and populated PGlite checks and a fresh disposable PostgreSQL 17.12 run. Applying the chain to the configured database requires read-only preflight and a separately approved, coordinated migration and application switch. [Approved design](phases/phase-4-database-design.md), [local evidence](phases/phase-4-progress.md) and [cutover runbook](phases/phase-4-hosted-cutover.md)
+The BulkMailer development project uses PostgreSQL 17.12 and the [versioned Phase 4 migrations](../supabase/migrations/). The three approved migrations replaced the empty legacy application tables. A fourth migration adapts the draft routine to Supabase's provider-owned Auth schema permissions. The project retains the seven original Auth accounts. Use the migrations for a fresh application schema on an authorized Supabase project. [Hosted cutover](phases/phase-4-hosted-cutover.md)
 
-Apply [`supabase/schema.sql`](../supabase/schema.sql) once to a fresh Supabase project. Offline migration tests apply the SQL in memory. The schema expects `auth.users` and `auth.uid()` from Supabase Auth. Review and separately authorize any change to an existing database.
+## Application tables
 
-| Table | Keys and relationships |
+| Schema | Tables and behavior |
 | --- | --- |
-| `templates` | UUID primary key, `user_id` references `auth.users`, index on owner and descending update time. |
-| `gmail_connections` | UUID primary key and unique `user_id` referencing `auth.users`. Stores sender metadata, encrypted access and refresh tokens, expiry, and scope. |
-| `campaigns` | UUID primary key, owner and Gmail connection foreign keys, optional template FK that becomes null on template deletion. Index on owner, status, and descending creation time. Defaults to `DRAFT`. |
-| `campaign_attachments` | UUID primary key, campaign FK, unique filename per campaign. Holds storage metadata. |
-| `campaign_recipients` | UUID primary key, campaign FK, optional attachment FK that becomes null on attachment deletion. Row index and recipient address are each unique within a campaign. Indexes cover campaign and campaign/address. |
+| `public` | Templates and sender metadata live in `templates` and `gmail_connections`. Express serves the existing template and sender workflows. |
+| `public` | `campaigns` and `campaign_recipients` store drafts and their ordered recipients. Owner-matched composite foreign keys protect template and sender references. Drafts are valid without a sender at the database boundary. |
+| `public` | `campaign_attachments` and `campaign_recipient_attachments` are foundations. Composite foreign keys require the recipient and attachment to share the same campaign. |
+| `public` | `profiles`, `user_preferences`, `account_controls`, `template_categories`, `template_favourites`, `template_variables` and `signatures` are foundations. The migrations backfill profiles, seed categories and support suspension checks in Express. |
+| `public` | `contacts`, `contact_fields`, `contact_field_values`, `contact_tags`, `contact_tag_members`, `recipient_lists` and `recipient_list_members` are foundations. Composite foreign keys keep joined records within one owner. |
+| `private` | `gmail_credentials` holds encrypted OAuth tokens, expiry and scope under a foreign key to sender metadata. `admin_audit_events` is a foundation. |
 
-Owner and campaign deletions cascade along their required ownership relationships. Templates, campaigns, and Gmail connections refresh `updated_at` via triggers. Authenticated users receive table grants, with RLS policies restricting owner rows and using parent campaign ownership for recipients and attachments. Campaign writes also check sender and optional template ownership.
+The 22 application tables have 22 primary keys, 27 validated foreign keys and RLS enabled. The obsolete delivery tables and `job_status` enum were removed. Existing UI workflows cover templates, Gmail sender authorization, campaign drafts and dashboard statistics. The foundation tables precede their feature workflows.
 
-`public.create_campaign_draft` executes as the caller and inserts a campaign and its ordered recipients in one transaction. An insert failure rolls back the draft. Anonymous callers cannot execute the routine. The [integration tests](../frontend/tests/integration/database.test.cjs) exercise the unchanged SQL under disposable roles.
+## Roles and routines
 
-SEC-003 in the [security register](SECURITY_FINDINGS.md) covers owner access to encrypted token columns. There is no delivery job table or active attachment workflow. Changes to RLS, schema design, and generated database types belong to later approved phases.
+Express connects through separate restricted PostgreSQL logins. The application login inherits `bulkmailer_app` and sets the independently verified user ID as a transaction-local value. RLS scopes business rows. The invoker routine `public.create_campaign_draft` uses the same identity to insert the draft and its recipients atomically. The routine reads the transaction setting directly because the hosted administrator cannot grant usage of the provider-owned `auth` schema.
+
+The Gmail writer login inherits `bulkmailer_gmail_writer` and can execute `private.save_gmail_connection`, a fixed-search-path definer routine. The routine atomically saves sender metadata and encrypted credentials. The application login has no private schema access, and the writer has no private table read access. Both roles lack table ownership and BYPASSRLS. The application tables and all three application routines deny direct execution or data access by browser API roles. Provider defaults remain in place. Future migrations must explicitly restrict every new application object.
+
+The migration history records `20261229000100`, `20261229000200`, `20261229000300` and `20261229000400`. `supabase/schema.sql` is a historical baseline fixture used by the tests. [Testing](TESTING.md)

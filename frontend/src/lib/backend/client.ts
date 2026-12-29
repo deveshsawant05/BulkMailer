@@ -19,10 +19,6 @@ function getEndpoint(path = "/api/v1/me"): URL | undefined {
   if (url) return new URL(path, url);
 }
 
-export function usesExpressPersistence() {
-  return process.env.BULKMAILER_EXPRESS_PERSISTENCE === "true";
-}
-
 const id = z.uuid();
 const template = z.object({
   id,

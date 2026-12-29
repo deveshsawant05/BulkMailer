@@ -9,7 +9,7 @@ BulkMailer is a pre-release app for preparing personalized email campaigns. The 
 | Sign-in and Gmail connection | Phase 3 implements email registration, password sign-in, Google PKCE, link-based signup verification and recovery, and local/global logout. Gmail sender authorization remains its separate Phase 5 boundary. Follow the [security register](SECURITY_FINDINGS.md) for hosted verification and release gaps. |
 | Analytics and delivery | Basic dashboard statistics exist. Delivery, scheduling, and full analytics remain pending. |
 | Engineering foundation | Phase 1 local implementation complete. Hosted CI verification is pending. |
-| Backend | Independent bearer verification and opt-in Express persistence pass local integration. The existing hosted app continues to use the legacy schema. See the [Phase 4 checkpoint](phases/phase-4-progress.md). |
+| Backend | Express is the sole business persistence authority. The development project uses the Phase 4 schema and two verified, restricted logins. [Phase 4 evidence](phases/phase-4-completion.md) |
 | Workers | Planned in the [roadmap](ROADMAP.md). |
 
 The owner must verify the real Supabase key class, configure the local environment privately, and arrange authorized hosted verification. Before approving any push, review Vercel's production-branch linkage and automatic deployment settings. A future approved deployment will use `frontend/` as its root and keep the authorized callback URLs. The release blockers in the security register take priority over public deployment.
@@ -32,4 +32,8 @@ Phase 2 starts from `5f208bc`. The backend and the Next.js client communicate in
 
 Protected application actions independently require verified email under the existing user-scoped access and RLS. Express independently checks bearer identity. Auth forms submit through native Server Action POSTs and share the landing page's Montserrat theme. The database schema and unrelated feature implementations were preserved. See the [Phase 3 report](phases/phase-3-completion.md) for test evidence and the [auth configuration guide](AUTH_DEPLOYMENT.md) for pre-release owner actions. Phase 4 requires separate approval.
 
-Final Phase 3 owner-approved UI and workflow verification completed on 2026-12-29. The [completion report](phases/phase-3-completion.md) records current complete-suite results, approved hosted-account evidence, the isolated 38-pixel arrow raster difference and unresolved release requirements. The only UI addition after approval is the owner-requested Forgot Password left brand card. Public release remains unauthorized. Phase 4 local implementation is now approved under the separate [Phase 4 checkpoint](phases/phase-4-progress.md).
+Final Phase 3 owner-approved UI and workflow verification completed on 2026-12-29. The [completion report](phases/phase-3-completion.md) records the approved hosted-account evidence, the isolated 38-pixel arrow raster difference and unresolved release requirements. The only UI addition after approval is the owner-requested Forgot Password left brand card. Public release remains unauthorized.
+
+## Phase 4 boundary
+
+The development database now has 22 application tables. The cutover preserved the seven original Auth accounts and removed obsolete delivery tables. The local Next.js and Express apps use real restricted PostgreSQL pools over verified TLS. Application fixtures and test accounts were removed after live acceptance. See the [completion report](phases/phase-4-completion.md) for hosted and local results. The new table foundations precede the corresponding user-facing features. Phase 5 and public deployment require separate authorization.

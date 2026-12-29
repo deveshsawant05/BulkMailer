@@ -186,22 +186,29 @@ test("configuration, Gmail boundaries and encryption", async () => {
   const supabase = {
     createClient: async () => ({
       auth: { getUser: async () => ({ data: { user: { id: "test-user" } }, error: null }) },
-      from: () => ({
-        upsert: async (value) => {
-          stored++;
-          a.ok(value.encrypted_access_token !== "synthetic-access");
-          a.ok(value.encrypted_refresh_token !== "synthetic-refresh");
-          return { error: null };
-        },
-      }),
+      from: () => a.fail("Gmail callback attempted direct database access"),
     }),
+  };
+  const bridge = {
+    persistGmailCredential: async (payload) => {
+      stored++;
+      a.deepEqual(Object.keys(payload).sort(), [
+        "encryptedAccessToken",
+        "encryptedRefreshToken",
+        "expiresAt",
+        "gmailEmail",
+        "scope",
+      ]);
+      a.match(payload.encryptedAccessToken, /^[a-f0-9]+:[a-f0-9]+:[a-f0-9]+$/);
+      a.match(payload.encryptedRefreshToken, /^[a-f0-9]+:[a-f0-9]+:[a-f0-9]+$/);
+    },
   };
   for (const [name, override, pass] of gmailCases) {
     if (pass) continue;
     const config = getConfig({ ...gmailEnv, ...override });
     const mocks = {
       "next/server": next,
-      "@/lib/backend/client": { usesExpressPersistence: () => false },
+      "@/lib/backend/client": bridge,
       googleapis: stub,
       "@/lib/config/gmail": { getGmailConfig: config },
       "@/lib/supabase/server": supabase,
@@ -217,7 +224,7 @@ test("configuration, Gmail boundaries and encryption", async () => {
   a.equal(init + exchanges + stored, 0);
   const mocks = {
     "next/server": next,
-    "@/lib/backend/client": { usesExpressPersistence: () => false },
+    "@/lib/backend/client": bridge,
     googleapis: stub,
     "@/lib/config/gmail": { getGmailConfig: getConfig(gmailEnv) },
     "@/lib/supabase/server": supabase,
@@ -237,29 +244,20 @@ test("configuration, Gmail boundaries and encryption", async () => {
     ).destination.endsWith("success=gmail_connected"),
   );
   a.deepEqual([init, exchanges, stored], [1, 1, 1]);
-  const connected = await load(
+  const unavailable = await load(
     text("src/app/api/auth/gmail/callback/route.ts"),
     {},
     {
       ...mocks,
       "@/lib/backend/client": {
-        usesExpressPersistence: () => true,
-        persistGmailCredential: async (payload) => {
-          a.deepEqual(Object.keys(payload).sort(), [
-            "encryptedAccessToken",
-            "encryptedRefreshToken",
-            "expiresAt",
-            "gmailEmail",
-            "scope",
-          ]);
-          a.match(payload.encryptedAccessToken, /^[a-f0-9]+:[a-f0-9]+:[a-f0-9]+$/);
-          a.match(payload.encryptedRefreshToken, /^[a-f0-9]+:[a-f0-9]+:[a-f0-9]+$/);
+        persistGmailCredential: async () => {
+          throw new Error("Fixture bridge unavailable");
         },
       },
     },
   ).GET(new Request(goodRedirect + "?code=synthetic"));
-  a.ok(connected.destination.endsWith("success=gmail_connected"));
-  a.equal(stored, 1, "enabled Express callback must not fall back to legacy storage");
+  a.ok(unavailable.destination.endsWith("error=db_error"));
+  a.equal(stored, 1);
   console.log(
     "PASS invalid configuration never reached provider stubs; valid stubs used the same callback and stored ciphertext.",
   );

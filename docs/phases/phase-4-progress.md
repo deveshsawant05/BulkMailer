@@ -1,5 +1,7 @@
 # Phase 4 local implementation checkpoint
 
+The [Phase 4 completion report](phase-4-completion.md) supersedes the historical rollout and approval gates below. The owner authorized scoped replacement in the existing development project without a separate application backup or restore rehearsal. The versioned chain and hosted draft compatibility correction are applied, the seven original Auth accounts are preserved, and the verified Express path is permanent.
+
 Phase 4 local work starts from `07e6f25` on `main`. Migrations, opt-in Express persistence and the temporary Gmail callback bridge are integrated locally. The [hosted cutover runbook](phase-4-hosted-cutover.md) defines the remaining approval stages.
 
 | Design milestone | Actual status |
