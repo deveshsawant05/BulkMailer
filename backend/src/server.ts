@@ -3,6 +3,7 @@ import { createApp } from "./app.ts";
 import { ConfigurationError, readConfig } from "./config/env.ts";
 import { createLogger } from "./lib/logger.ts";
 import { createUserVerifier } from "./modules/auth/verify-user.ts";
+import { openPersistence } from "./modules/data/pools.ts";
 
 const logger = createLogger();
 
@@ -15,7 +16,10 @@ function start() {
     }
   }
   const config = readConfig(process.env);
-  const app = createApp({ verifyUser: createUserVerifier(config), logger });
+  const persistence = openPersistence(process.env, () =>
+    logger.error({ event: "database_pool_error" }),
+  );
+  const app = createApp({ verifyUser: createUserVerifier(config), logger, ...persistence });
   const server = createServer(
     {
       requestTimeout: 15_000,
@@ -36,9 +40,15 @@ function start() {
     if (stopping) return;
     stopping = true;
     const deadline = setTimeout(() => server.closeAllConnections(), 8_000).unref();
-    server.close((error) => {
+    server.close(async (error) => {
       clearTimeout(deadline);
       if (error) process.exitCode = 1;
+      try {
+        await persistence?.close();
+      } catch {
+        logger.error({ event: "database_pool_close_error" });
+        process.exitCode = 1;
+      }
       logger.info({ event: "server_stopped" });
     });
   }

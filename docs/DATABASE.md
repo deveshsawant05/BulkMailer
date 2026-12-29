@@ -1,6 +1,8 @@
 # Database
 
-Apply [`supabase/schema.sql`](../supabase/schema.sql) once to a fresh Supabase project or use the disposable test fixture. The schema expects `auth.users` and `auth.uid()` from Supabase Auth. Review and separately authorize any change to an existing database.
+The configured deployment still uses the legacy snapshot below. The Phase 4 migration chain has passed fresh and populated PGlite checks and a fresh disposable PostgreSQL 17.12 run. Applying the chain to the configured database requires read-only preflight and a separately approved, coordinated migration and application switch. [Approved design](phases/phase-4-database-design.md), [local evidence](phases/phase-4-progress.md) and [cutover runbook](phases/phase-4-hosted-cutover.md)
+
+Apply [`supabase/schema.sql`](../supabase/schema.sql) once to a fresh Supabase project. Offline migration tests apply the SQL in memory. The schema expects `auth.users` and `auth.uid()` from Supabase Auth. Review and separately authorize any change to an existing database.
 
 | Table | Keys and relationships |
 | --- | --- |

@@ -17,7 +17,7 @@ The eight-character minimum is the owner's explicit choice. It permits weaker si
 
 ## Final regression evidence
 
-All commands used existing suites. Automated fixtures used synthetic configuration and disposable data, never the hosted project. Docker/Supabase/Mailpit were started only for the explicitly requested isolated Auth suite and cleaned up; normal application startup uses hosted Supabase with `npm run dev` on port 3000.
+All commands used existing suites. Automated fixtures used synthetic configuration and disposable data, never the hosted project. The now-retired provider fixture was used for the isolated Auth run and cleaned up. Current requirements for hosted startup and offline tests are in the [testing guide](../TESTING.md).
 
 | Check | Actual result |
 | --- | --- |

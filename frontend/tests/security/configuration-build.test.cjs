@@ -23,6 +23,19 @@ function fixture(app, files) {
   for (const [name, code] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), code);
 }
 
+function useWebpackDiagnostics(app, engine) {
+  if (engine !== "webpack") return;
+  // Keep Webpack's module diagnostics in the build process rather than passing them
+  // through Next's build-worker serialization.
+  const config = path.join(app.cwd, "next.config.mjs");
+  const source = fs.readFileSync(config, "utf8");
+  fs.writeFileSync(
+    config,
+    source.replace("export default function nextConfig", "function nextConfig") +
+      "\nexport default (phase) => { const config = nextConfig(phase); return { ...config, experimental: { ...config.experimental, webpackBuildWorker: false } }; };\n",
+  );
+}
+
 for (const engine of ["turbopack", "webpack", "npm"]) {
   for (const mode of ["build", "dev"]) {
     test(`${engine} ${mode} rejects a privileged public key before compilation`, async (t) => {
@@ -105,6 +118,7 @@ for (const engine of ["turbopack", "webpack"]) {
   test(`${engine} rejects a Client Component importing Gmail configuration`, async (t) => {
     const app = await sandbox();
     t.after(() => app.close());
+    useWebpackDiagnostics(app, engine);
     fixture(app, {
       "page.jsx": `'use client'; import {getGmailConfig} from '@/lib/config/gmail';
       export default function Probe(){return <button onClick={() => getGmailConfig()}>Probe</button>;}`,
@@ -118,6 +132,7 @@ for (const engine of ["turbopack", "webpack"]) {
   test(`${engine} rejects a Client Component importing the backend API client`, async (t) => {
     const app = await sandbox();
     t.after(() => app.close());
+    useWebpackDiagnostics(app, engine);
     fixture(app, {
       "page.jsx": `'use client'; import {getBackendIdentity} from '@/lib/backend/client';
         export default function Probe(){return <button onClick={() => getBackendIdentity()}>Probe</button>;}`,

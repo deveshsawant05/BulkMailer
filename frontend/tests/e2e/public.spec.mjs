@@ -121,6 +121,50 @@ test("login and signup support labelled fields and keyboard focus", async ({ pag
   await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
 });
 
+test.describe("native authentication forms", () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const [path, button] of [
+    ["/auth/login", "Sign in"],
+    ["/auth/signup", "Create account"],
+  ]) {
+    test(`${path} submits credentials by POST without JavaScript`, async ({ page, baseURL }) => {
+      // Intercept the form before the server receives it. This never calls Auth or sends mail.
+      await page.route(`${baseURL}${path}`, async (route) => {
+        if (route.request().isNavigationRequest() && page.url() === `${baseURL}${path}`) {
+          await route.fulfill({ status: 200, body: "Intercepted test submission" });
+        } else {
+          await route.continue();
+        }
+      });
+      await page.goto(path);
+      const submit = page.getByRole("button", { name: button, exact: true });
+      const form = submit.locator("xpath=ancestor::form");
+      await expect(form).toHaveAttribute("method", /^post$/i);
+      const email = "native-form@example.test";
+      const password = "native POST fixture password";
+      await form.getByLabel("Email address", { exact: true }).fill(email);
+      if (path === "/auth/signup") {
+        await form.getByLabel("First name", { exact: true }).fill("Fixture");
+        await form.getByLabel("Last name", { exact: true }).fill("User");
+      }
+      await form
+        .getByLabel(path === "/auth/signup" ? "New password" : "Password", {
+          exact: true,
+        })
+        .fill(password);
+      const [submission] = await Promise.all([
+        page.waitForRequest((request) => request.isNavigationRequest()),
+        submit.click(),
+      ]);
+      expect(submission.method()).toBe("POST");
+      expect(new URL(submission.url()).search).toBe("");
+      expect(submission.postData()).toContain(email);
+      expect(submission.postData()).toContain(password);
+    });
+  }
+});
+
 test("auth entry screens fit desktop and mobile viewports", async ({ page }, testInfo) => {
   for (const width of [1240, 360]) {
     await page.setViewportSize({ width, height: 900 });

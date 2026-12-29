@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { Writable } = require("node:stream");
+const { randomBytes } = require("node:crypto");
 const { test } = require("node:test");
 const express = require("express");
 const pino = require("pino");
@@ -11,6 +12,7 @@ const { requestContext } = require("../dist/middleware/request-context.js");
 const USER_ID = "ae7981cb-91d5-45dd-a81d-7fce225e4876";
 const TOKEN = "synthetic.header.signature";
 const REQUEST_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
+const BRIDGE_PATH = "/api/v1/internal/gmail-connection";
 
 function logs() {
   const entries = [];
@@ -22,6 +24,98 @@ function logs() {
   });
   return { entries, logger: pino({ base: undefined }, stream) };
 }
+
+const validCiphertext = "1".repeat(32) + ":a0:" + "2".repeat(32);
+const credentials = {
+  gmailEmail: "sender@example.test",
+  encryptedAccessToken: validCiphertext,
+  encryptedRefreshToken: validCiphertext,
+  expiresAt: null,
+  scope: null,
+};
+
+test("the Gmail credential route is unavailable without an explicitly configured bridge", async () => {
+  const app = createApp({ verifyUser: () => assert.fail("Unexpected verification"), ...logs() });
+  await request(app).post(BRIDGE_PATH).send(credentials).expect(404);
+});
+
+test("the Gmail credential bridge requires independent service and verified user authentication", async () => {
+  const serviceSecret = randomBytes(32).toString("base64url");
+  const secondUser = "de27e15e-190c-4ca7-ac25-a52d6cb9db5d";
+  const secondToken = "second.header.signature";
+  const writes = [];
+  let checks = 0;
+  const app = createApp({
+    verifyUser: async (token) => {
+      checks++;
+      if (token === "rejected.header.signature") return { status: "invalid" };
+      if (token === "unverified.header.signature") return { status: "forbidden" };
+      return { status: "verified", userId: token === TOKEN ? USER_ID : secondUser };
+    },
+    gmailBridge: {
+      serviceSecret,
+      save: async (userId, input) => writes.push({ userId, input }),
+    },
+    ...logs(),
+  });
+  const post = () => request(app).post(BRIDGE_PATH);
+  await post().set("Authorization", `Bearer ${TOKEN}`).send(credentials).expect(404);
+  await post().set("X-BulkMailer-Bridge-Key", "mismatch").send(credentials).expect(404);
+  assert.equal(checks, 0);
+  const authorized = (token) =>
+    post().set("X-BulkMailer-Bridge-Key", serviceSecret).set("Authorization", `Bearer ${token}`);
+  await post().set("X-BulkMailer-Bridge-Key", serviceSecret).send(credentials).expect(401);
+  await authorized("rejected.header.signature").send(credentials).expect(401);
+  await authorized("unverified.header.signature").send(credentials).expect(403);
+  await authorized(TOKEN)
+    .send({ ...credentials, userId: secondUser })
+    .expect(400);
+  await authorized(TOKEN)
+    .send({ ...credentials, encryptedAccessToken: "plaintext" })
+    .expect(400);
+  assert.deepEqual(writes, []);
+  await authorized(TOKEN)
+    .set("X-User-Id", secondUser)
+    .send(credentials)
+    .expect(204)
+    .expect("Cache-Control", "no-store");
+  await authorized(secondToken).send(credentials).expect(204);
+  assert.deepEqual(writes, [
+    { userId: USER_ID, input: credentials },
+    { userId: secondUser, input: credentials },
+  ]);
+});
+
+test("the Gmail credential bridge keeps writer errors and sensitive request data private", async () => {
+  const capture = logs();
+  const serviceSecret = randomBytes(32).toString("base64url");
+  const providerDetail = "synthetic-private-db-detail";
+  const app = createApp({
+    verifyUser: async () => ({ status: "verified", userId: USER_ID }),
+    gmailBridge: {
+      serviceSecret,
+      save: async () => {
+        throw new Error(providerDetail);
+      },
+    },
+    logger: capture.logger,
+  });
+  const response = await request(app)
+    .post(BRIDGE_PATH)
+    .set("Authorization", `Bearer ${TOKEN}`)
+    .set("X-BulkMailer-Bridge-Key", serviceSecret)
+    .send(credentials)
+    .expect(500);
+  const visible = JSON.stringify([capture.entries, response.headers, response.body]);
+  for (const value of [
+    serviceSecret,
+    TOKEN,
+    providerDetail,
+    validCiphertext,
+    credentials.gmailEmail,
+  ])
+    assert.equal(visible.includes(value), false);
+});
 
 test("liveness reports process status with security headers and independent request IDs", async () => {
   const app = createApp({

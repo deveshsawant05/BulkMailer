@@ -201,6 +201,7 @@ test("configuration, Gmail boundaries and encryption", async () => {
     const config = getConfig({ ...gmailEnv, ...override });
     const mocks = {
       "next/server": next,
+      "@/lib/backend/client": { usesExpressPersistence: () => false },
       googleapis: stub,
       "@/lib/config/gmail": { getGmailConfig: config },
       "@/lib/supabase/server": supabase,
@@ -216,12 +217,18 @@ test("configuration, Gmail boundaries and encryption", async () => {
   a.equal(init + exchanges + stored, 0);
   const mocks = {
     "next/server": next,
+    "@/lib/backend/client": { usesExpressPersistence: () => false },
     googleapis: stub,
     "@/lib/config/gmail": { getGmailConfig: getConfig(gmailEnv) },
     "@/lib/supabase/server": supabase,
     "@/lib/gmail/token-encryption": { encrypt },
   };
   a.equal((await load(text("src/app/api/auth/gmail/route.ts"), {}, mocks).GET()).status, 307);
+  const providerError = await load(text("src/app/api/auth/gmail/callback/route.ts"), {}, mocks).GET(
+    new Request(goodRedirect + "?error=untrusted-value%26leak%3Dsynthetic&code=synthetic"),
+  );
+  a.equal(new URL(providerError.destination).search, "?error=oauth_failed");
+  a.equal(exchanges, 0);
   a.ok(
     (
       await load(text("src/app/api/auth/gmail/callback/route.ts"), {}, mocks).GET(
@@ -230,6 +237,29 @@ test("configuration, Gmail boundaries and encryption", async () => {
     ).destination.endsWith("success=gmail_connected"),
   );
   a.deepEqual([init, exchanges, stored], [1, 1, 1]);
+  const connected = await load(
+    text("src/app/api/auth/gmail/callback/route.ts"),
+    {},
+    {
+      ...mocks,
+      "@/lib/backend/client": {
+        usesExpressPersistence: () => true,
+        persistGmailCredential: async (payload) => {
+          a.deepEqual(Object.keys(payload).sort(), [
+            "encryptedAccessToken",
+            "encryptedRefreshToken",
+            "expiresAt",
+            "gmailEmail",
+            "scope",
+          ]);
+          a.match(payload.encryptedAccessToken, /^[a-f0-9]+:[a-f0-9]+:[a-f0-9]+$/);
+          a.match(payload.encryptedRefreshToken, /^[a-f0-9]+:[a-f0-9]+:[a-f0-9]+$/);
+        },
+      },
+    },
+  ).GET(new Request(goodRedirect + "?code=synthetic"));
+  a.ok(connected.destination.endsWith("success=gmail_connected"));
+  a.equal(stored, 1, "enabled Express callback must not fall back to legacy storage");
   console.log(
     "PASS invalid configuration never reached provider stubs; valid stubs used the same callback and stored ciphertext.",
   );

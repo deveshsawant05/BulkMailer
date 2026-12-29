@@ -20,3 +20,18 @@
 | 15 | Final integration and security review before release. |
 
 See [project status](PROJECT_STATUS.md) for completed work and [security findings](SECURITY_FINDINGS.md) for release blockers. The owner approves each phase and may revise the sequence.
+
+## Proposed placements for owner review
+
+| Capability | Proposed phase |
+| --- | --- |
+| Profile, preferences and shared application shell | Phase 5 subtask |
+| Onboarding checklist | Phase 9 |
+| Operational notifications | Phases 10-11 |
+| Notification centre and preferences | Phase 11 |
+| Owner administration and MFA | Before production activation |
+| Account deletion and export | Before public release |
+| Billing administration | Phase 13 |
+| Final retention and cleanup verification | Phase 15 |
+
+These placements do not authorize runtime implementation. Phase 4 progress and verification are tracked in the [local checkpoint](phases/phase-4-progress.md).

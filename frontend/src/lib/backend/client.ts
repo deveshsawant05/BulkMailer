@@ -1,6 +1,7 @@
 import "server-only";
 
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
+import { z } from "zod";
 import { parseConfigUrl } from "@/lib/config/public-validation.cjs";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,12 +11,127 @@ type IdentityResult =
   | { status: "authenticated"; userId: string }
   | { status: "unauthenticated" | "forbidden" | "unavailable" | "invalid_response" };
 
-function getEndpoint(): URL | undefined {
+function getEndpoint(path = "/api/v1/me"): URL | undefined {
   const base = process.env.BACKEND_BASE_URL;
   if (!base || !/^https?:\/\/[^/%]+\/?$/i.test(base)) return;
   const localHttp = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
   const url = parseConfigUrl(base, localHttp);
-  if (url) return new URL("/api/v1/me", url);
+  if (url) return new URL(path, url);
+}
+
+export function usesExpressPersistence() {
+  return process.env.BULKMAILER_EXPRESS_PERSISTENCE === "true";
+}
+
+const id = z.uuid();
+const template = z.object({
+  id,
+  user_id: id,
+  name: z.string(),
+  description: z.string().nullable(),
+  subject_template: z.string(),
+  body_template: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+const campaign = z.object({
+  id,
+  user_id: id,
+  template_id: id.nullable(),
+  gmail_connection_id: id.nullable(),
+  name: z.string(),
+  description: z.string(),
+  subject_template: z.string(),
+  body_template: z.string(),
+  status: z.enum(["DRAFT", "QUEUED", "PROCESSING", "PAUSED", "COMPLETED", "FAILED"]),
+  recipient_count: z.number().int(),
+  sent_count: z.number().int(),
+  failed_count: z.number().int(),
+  scheduled_at: z.string().nullable(),
+  started_at: z.string().nullable(),
+  finished_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  templates: z.object({ name: z.string() }).nullable().optional(),
+});
+export const persistenceResult = {
+  templates: z.array(template),
+  template,
+  campaigns: z.array(campaign),
+  campaign,
+  senders: z.array(z.object({ id, gmail_email: z.string() })),
+  stats: z.object({
+    totalCampaigns: z.number().int(),
+    activeCampaigns: z.number().int(),
+    totalTemplates: z.number().int(),
+    totalRecipients: z.number().int(),
+  }),
+  recentTemplates: z.array(
+    template
+      .pick({ id: true, name: true, description: true, updated_at: true })
+      .extend({ usage_count: z.number().int() }),
+  ),
+  empty: z.null(),
+};
+
+async function persistenceFetch(path: string, method: string, body?: unknown, bridgeKey?: string) {
+  const endpoint = getEndpoint(`/api/v1/${path}`);
+  if (!endpoint) throw new Error("Application data is temporarily unavailable.");
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (error || !token) throw new Error("Sign in to continue.");
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/json",
+  };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (bridgeKey) headers["X-BulkMailer-Bridge-Key"] = bridgeKey;
+  const response = await fetch(endpoint, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => {
+    throw new Error("Application data is temporarily unavailable.");
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 401) throw new Error("Sign in to continue.");
+    if (response.status === 403) throw new Error("Access to this data is restricted.");
+    if (response.status === 404) throw new Error("The requested item was not found.");
+    if (response.status === 400) throw new Error("Check the supplied data.");
+    throw new Error("Application data is temporarily unavailable.");
+  }
+  return response;
+}
+
+export async function businessRequest<T>(
+  schema: z.ZodType<T>,
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  const response = await persistenceFetch(path, method, body);
+  const output = z.object({ data: schema }).safeParse(await response.json().catch(() => null));
+  if (!output.success) throw new Error("Invalid application data response.");
+  return output.data.data;
+}
+
+export async function persistGmailCredential(payload: {
+  gmailEmail: string;
+  encryptedAccessToken: string;
+  encryptedRefreshToken: string;
+  expiresAt: string | null;
+  scope: string | null;
+}) {
+  const key = process.env.BULKMAILER_GMAIL_BRIDGE_KEY;
+  if (!key || !/^[A-Za-z0-9_-]{43}$/.test(key))
+    throw new Error("Gmail credential storage is unavailable.");
+  const response = await persistenceFetch("internal/gmail-connection", "POST", payload, key);
+  if (response.status !== 204) throw new Error("Invalid Gmail credential storage response.");
 }
 
 function readIdentity(payload: unknown): string | undefined {

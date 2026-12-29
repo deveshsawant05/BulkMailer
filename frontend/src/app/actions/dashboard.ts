@@ -1,9 +1,14 @@
 "use server";
 
+import { businessRequest, persistenceResult, usesExpressPersistence } from "@/lib/backend/client";
 import { getAuthenticatedUserId } from "@/lib/supabase/identity";
 
 export async function getDashboardStats() {
   try {
+    if (usesExpressPersistence()) {
+      const data = await businessRequest(persistenceResult.stats, `dashboard/stats`);
+      return { success: true, data };
+    }
     const { supabase, userId } = await getAuthenticatedUserId();
 
     // Total campaigns
@@ -54,6 +59,13 @@ export async function getDashboardStats() {
 
 export async function getRecentCampaigns(limit = 5) {
   try {
+    if (usesExpressPersistence()) {
+      const data = await businessRequest(
+        persistenceResult.campaigns,
+        `dashboard/campaigns?limit=${encodeURIComponent(limit)}`,
+      );
+      return { success: true, data };
+    }
     const { supabase, userId } = await getAuthenticatedUserId();
 
     const { data, error } = await supabase
@@ -79,6 +91,13 @@ export async function getRecentCampaigns(limit = 5) {
 
 export async function getRecentTemplates(limit = 5) {
   try {
+    if (usesExpressPersistence()) {
+      const data = await businessRequest(
+        persistenceResult.recentTemplates,
+        `dashboard/templates?limit=${encodeURIComponent(limit)}`,
+      );
+      return { success: true, data };
+    }
     const { supabase, userId } = await getAuthenticatedUserId();
 
     const { data, error } = await supabase

@@ -13,7 +13,12 @@ export default function nextConfig(phase) {
   // Explicit config values take precedence when Next.js reloads .env files in development.
   return {
     logging: {
-      incomingRequests: { ignore: [/^\/auth\/(callback|(?:recovery|verify)\/link)(?:\?|$)/] },
+      incomingRequests: {
+        ignore: [
+          /^\/auth\/(callback|(?:recovery|verify)\/link)(?:\?|$)/,
+          /^\/api\/auth\/gmail\/callback(?:\?|$)/,
+        ],
+      },
     },
     env: {
       NEXT_PUBLIC_SUPABASE_URL: url,

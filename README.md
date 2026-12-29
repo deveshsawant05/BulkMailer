@@ -4,7 +4,7 @@ BulkMailer is a pre-release app for reusable email templates and personalized ca
 
 ## Local setup
 
-The Next.js application lives in `frontend/`. The database setup script is [supabase/schema.sql](supabase/schema.sql).
+The Next.js application lives in `frontend/` and uses the hosted Supabase project configured in `frontend/.env.local`. Reuse the existing settings if they are already configured. The legacy database setup script is [supabase/schema.sql](supabase/schema.sql).
 
 1. Install Node.js 22 or newer, then run `cd frontend` and `npm ci`.
 2. For a fresh hosted Supabase project, run `supabase/schema.sql` once in its SQL editor. Use the existing schema if the project is already initialized.

@@ -83,12 +83,25 @@ async function sandbox() {
     const exited = once(child, "close").then(([code]) => code);
     async function stop() {
       children.delete(stop);
-      if (child.exitCode === null && child.signalCode === null) {
-        if (windows)
-          spawnSync("taskkill.exe", ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true });
-        else process.kill(-child.pid, "SIGTERM");
+      if (child.pid && child.exitCode === null && child.signalCode === null) {
+        if (windows) {
+          const result = spawnSync("taskkill.exe", ["/pid", String(child.pid), "/t", "/f"], {
+            windowsHide: true,
+            stdio: "ignore",
+            timeout: 5000,
+          });
+          // Some Windows runners deny taskkill even for their own child processes.
+          if (result.status !== 0) child.kill();
+        } else {
+          process.kill(-child.pid, "SIGTERM");
+        }
       }
-      await exited;
+      await Promise.race([
+        exited,
+        delay(10000, undefined, { ref: false }).then(() => {
+          throw new Error("Next.js test child did not close after termination");
+        }),
+      ]);
     }
     children.add(stop);
     return { child, exited, stop, log: () => log };

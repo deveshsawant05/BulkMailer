@@ -20,6 +20,7 @@ function actions(feature, supabase) {
     {},
     {
       "next/cache": { revalidatePath: (route) => refreshed.push(route) },
+      "@/lib/backend/client": { usesExpressPersistence: () => false },
       "@/lib/supabase/identity": identity,
     },
   );

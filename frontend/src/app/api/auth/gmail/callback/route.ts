@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { google } from "googleapis";
 import { createClient } from "@/lib/supabase/server";
 import { getGmailConfig } from "@/lib/config/gmail";
+import { persistGmailCredential, usesExpressPersistence } from "@/lib/backend/client";
 import { encrypt } from "@/lib/gmail/token-encryption";
 
 export async function GET(request: Request) {
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   const error = searchParams.get("error");
 
   if (error) {
-    return NextResponse.redirect(new URL("/settings?error=" + error, request.url));
+    return NextResponse.redirect(new URL("/settings?error=oauth_failed", request.url));
   }
 
   if (!code) {
@@ -63,6 +64,21 @@ export async function GET(request: Request) {
       throw new Error("Failed to encrypt tokens.");
     }
 
+    if (usesExpressPersistence()) {
+      try {
+        await persistGmailCredential({
+          gmailEmail,
+          encryptedAccessToken,
+          encryptedRefreshToken,
+          expiresAt: tokens.expiry_date ? new Date(tokens.expiry_date).toISOString() : null,
+          scope: tokens.scope ?? null,
+        });
+      } catch {
+        return NextResponse.redirect(new URL("/settings?error=db_error", request.url));
+      }
+      return NextResponse.redirect(new URL("/settings?success=gmail_connected", request.url));
+    }
+
     const payload = {
       user_id: user.id,
       gmail_email: gmailEmail,
@@ -79,13 +95,13 @@ export async function GET(request: Request) {
       .upsert(payload, { onConflict: "user_id" });
 
     if (dbError) {
-      console.error("DB Error saving gmail connection:", dbError);
+      console.error("Gmail connection storage failed.");
       return NextResponse.redirect(new URL("/settings?error=db_error", request.url));
     }
 
     return NextResponse.redirect(new URL("/settings?success=gmail_connected", request.url));
-  } catch (err) {
-    console.error("OAuth callback error:", err);
+  } catch {
+    console.error("Gmail OAuth callback failed.");
     return NextResponse.redirect(new URL("/settings?error=oauth_failed", request.url));
   }
 }

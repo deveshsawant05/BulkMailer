@@ -2,6 +2,7 @@ openapi: 3.1.0
 info:
   title: BulkMailer backend
   version: 0.1.0
+  description: Liveness and verified identity are always available. Phase 4 data routes require explicitly configured PostgreSQL persistence.
 paths:
   /health:
     get:
@@ -87,12 +88,151 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/templates:
+    get:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Owned templates in the data array. }
+    post:
+      security: [{ SupabaseBearer: [] }]
+      requestBody: { $ref: "#/components/requestBodies/TemplateInput" }
+      responses:
+        "200": { description: Saved template in data. }
+  /api/v1/templates/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Owned template in data. }
+        "404": { description: Template unavailable to the caller. }
+    put:
+      security: [{ SupabaseBearer: [] }]
+      requestBody: { $ref: "#/components/requestBodies/TemplateInput" }
+      responses:
+        "200": { description: Updated template in data. }
+    delete:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Data is null. }
+  /api/v1/gmail-connections:
+    get:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Owned connected sender IDs and email addresses in the data array. }
+  /api/v1/campaigns:
+    get:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Owned campaigns in the data array. }
+    post:
+      security: [{ SupabaseBearer: [] }]
+      requestBody: { $ref: "#/components/requestBodies/CampaignInput" }
+      responses:
+        "200": { description: Atomically created draft in data. }
+  /api/v1/campaigns/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Owned campaign in data. }
+        "404": { description: Campaign unavailable to the caller. }
+    put:
+      security: [{ SupabaseBearer: [] }]
+      requestBody: { $ref: "#/components/requestBodies/CampaignInput" }
+      responses:
+        "200": { description: Updated draft and atomically replaced recipients when supplied. }
+    delete:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Data is null. }
+  /api/v1/dashboard/stats:
+    get:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Owner campaign and template counts in data. }
+  /api/v1/dashboard/campaigns:
+    get:
+      parameters: [{ $ref: "#/components/parameters/Limit" }]
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Recent owned campaigns in the data array. }
+  /api/v1/dashboard/templates:
+    get:
+      parameters: [{ $ref: "#/components/parameters/Limit" }]
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Recent owned templates and usage counts in the data array. }
+  /api/v1/internal/gmail-connection:
+    post:
+      summary: Store the existing Gmail callback's encrypted credentials.
+      security: [{ SupabaseBearer: [], GmailBridgeKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [gmailEmail, encryptedAccessToken, encryptedRefreshToken, expiresAt, scope]
+              properties:
+                gmailEmail: { type: string, format: email, maxLength: 254 }
+                encryptedAccessToken: { type: string, maxLength: 7000 }
+                encryptedRefreshToken: { type: string, maxLength: 7000 }
+                expiresAt: { type: [string, "null"], format: date-time }
+                scope: { type: [string, "null"], maxLength: 1024 }
+      responses:
+        "204": { description: Stored credentials. No response body. }
+        "404": { description: Bridge disabled or service authentication rejected. }
 components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 5 }
+  requestBodies:
+    TemplateInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name, subject_template, body_template]
+            properties:
+              name: { type: string, maxLength: 1024 }
+              description: { type: string }
+              subject_template: { type: string }
+              body_template: { type: string }
+    CampaignInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name, subject_template]
+            properties:
+              name: { type: string, maxLength: 1024 }
+              description: { type: string }
+              template_id: { type: [string, "null"], format: uuid }
+              gmail_connection_id: { type: [string, "null"], format: uuid }
+              subject_template: { type: string }
+              body_template: { type: string, description: Required when creating a draft. }
+              recipients: { type: array, maxItems: 10000, items: { type: string, maxLength: 320 } }
   securitySchemes:
     SupabaseBearer:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    GmailBridgeKey:
+      type: apiKey
+      in: header
+      name: X-BulkMailer-Bridge-Key
   headers:
     RequestId:
       description: Server-generated request identifier.

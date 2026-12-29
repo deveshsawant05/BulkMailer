@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { businessRequest, persistenceResult, usesExpressPersistence } from "@/lib/backend/client";
 import { getAuthenticatedUserId } from "@/lib/supabase/identity";
 
 type TemplateInput = {
@@ -22,7 +23,6 @@ function normalizeTemplateInput(input: TemplateInput) {
 
 export async function createTemplate(input: TemplateInput) {
   try {
-    const { supabase, userId } = await getAuthenticatedUserId();
     const template = normalizeTemplateInput(input);
 
     if (!template.name || !template.subject_template || !template.body_template) {
@@ -32,6 +32,12 @@ export async function createTemplate(input: TemplateInput) {
       };
     }
 
+    if (usesExpressPersistence()) {
+      const data = await businessRequest(persistenceResult.template, "templates", "POST", template);
+      revalidatePath("/templates");
+      return { success: true, data };
+    }
+    const { supabase, userId } = await getAuthenticatedUserId();
     const { data, error } = await supabase
       .from("templates")
       .insert({
@@ -58,6 +64,10 @@ export async function createTemplate(input: TemplateInput) {
 
 export async function getTemplates() {
   try {
+    if (usesExpressPersistence()) {
+      const data = await businessRequest(persistenceResult.templates, "templates");
+      return { success: true, data };
+    }
     const { supabase, userId } = await getAuthenticatedUserId();
 
     const { data, error } = await supabase
@@ -82,8 +92,28 @@ export async function getTemplates() {
   }
 }
 
+export async function getTemplateChoices() {
+  const result = await getTemplates();
+  return {
+    ...result,
+    data: result.data.map(({ id, name, subject_template, body_template }) => ({
+      id,
+      name,
+      subject_template,
+      body_template,
+    })),
+  };
+}
+
 export async function getTemplateById(id: string) {
   try {
+    if (usesExpressPersistence()) {
+      const data = await businessRequest(
+        persistenceResult.template,
+        `templates/${encodeURIComponent(id)}`,
+      );
+      return { success: true, data };
+    }
     const { supabase, userId } = await getAuthenticatedUserId();
 
     const { data, error } = await supabase
@@ -111,7 +141,6 @@ export async function getTemplateById(id: string) {
 
 export async function updateTemplate(id: string, input: TemplateInput) {
   try {
-    const { supabase, userId } = await getAuthenticatedUserId();
     const template = normalizeTemplateInput(input);
 
     if (!template.name || !template.subject_template || !template.body_template) {
@@ -121,6 +150,18 @@ export async function updateTemplate(id: string, input: TemplateInput) {
       };
     }
 
+    if (usesExpressPersistence()) {
+      const data = await businessRequest(
+        persistenceResult.template,
+        `templates/${encodeURIComponent(id)}`,
+        "PUT",
+        template,
+      );
+      revalidatePath("/templates");
+      revalidatePath(`/templates/${id}/edit`);
+      return { success: true, data };
+    }
+    const { supabase, userId } = await getAuthenticatedUserId();
     const { data, error } = await supabase
       .from("templates")
       .update(template)
@@ -147,6 +188,15 @@ export async function updateTemplate(id: string, input: TemplateInput) {
 
 export async function deleteTemplate(id: string) {
   try {
+    if (usesExpressPersistence()) {
+      await businessRequest(
+        persistenceResult.empty,
+        `templates/${encodeURIComponent(id)}`,
+        "DELETE",
+      );
+      revalidatePath("/templates");
+      return { success: true };
+    }
     const { supabase, userId } = await getAuthenticatedUserId();
 
     const { error } = await supabase.from("templates").delete().eq("id", id).eq("user_id", userId);

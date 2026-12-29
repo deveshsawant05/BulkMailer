@@ -1,6 +1,6 @@
 # Authentication configuration and release checks
 
-BulkMailer uses Supabase Auth. Run the app against the owner's hosted Supabase project using the normal Next.js commands. Add the project URL and publishable key in the ignored `frontend/.env.local`. For local development, use the same loopback origin in the browser, `AUTH_APP_ORIGIN`, and Supabase's redirect allowlist. The disposable Auth fixture is only for automated tests.
+BulkMailer uses Supabase Auth. Run the app against the owner's hosted Supabase project using the normal Next.js commands. Add the project URL and publishable key in the ignored `frontend/.env.local`. For local development, use the same loopback origin in the browser, `AUTH_APP_ORIGIN`, and Supabase's redirect allowlist. Use the existing configured hosted project for normal application startup. Automated tests use synthetic configuration and never sign in to the hosted project.
 
 ## Application configuration
 

@@ -11,7 +11,7 @@ import Sidebar from "@/components/global/sidebar";
 import useCheckSession from "@/hooks/check-session";
 import LoadingPage from "@/components/global/loading-page";
 import { createCampaign, getGmailConnections } from "@/app/actions/campaigns";
-import { createClient } from "@/lib/supabase/client";
+import { getTemplateChoices } from "@/app/actions/templates";
 
 export default function CreateCampaignPage() {
   const router = useRouter();
@@ -43,13 +43,7 @@ export default function CreateCampaignPage() {
 
     async function loadData() {
       setLoadingData(true);
-      const supabase = createClient();
-
-      // Load templates
-      const { data: templateData } = await supabase
-        .from("templates")
-        .select("id, name, subject_template, body_template")
-        .order("updated_at", { ascending: false });
+      const { data: templateData } = await getTemplateChoices();
 
       if (templateData) {
         setTemplates(templateData);

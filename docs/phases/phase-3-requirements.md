@@ -481,7 +481,7 @@ Do not assume the application already has production transactional email deliver
 
 ## 15. Local authentication test environment
 
-Establish an isolated Supabase Auth environment using the supported local development tooling and captured emails through Mailpit or equivalent.
+Historical Phase 3 requirements. The local provider fixture described in this section has been retired. Follow the [current testing guide](../TESTING.md) for hosted verification and offline automated tests.
 
 Requirements:
 

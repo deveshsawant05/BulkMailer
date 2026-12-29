@@ -9,11 +9,12 @@ flowchart LR
   Browser --> Next[Next.js pages, proxy and server actions]
   Browser --> Auth[Supabase Auth]
   Next --> Auth
-  Next --> DB[Supabase PostgreSQL with RLS]
+  Next -. Legacy mode .-> DB[Supabase PostgreSQL with RLS]
   Browser --> Editor[Unlayer editor]
   Next --> Google[Google Gmail authorization]
-  Next -. Server-only identity client .-> Express[Express API]
+  Next -->|Server-only bearer and business client| Express[Express API]
   Express --> Auth
+  Express -->|Separate application and Gmail writer pools| DB
 ```
 
 | Current path | Intended migration or review |
@@ -29,9 +30,9 @@ flowchart LR
 
 ## Express service and frontend client
 
-The [standalone backend](../backend/README.md) is an Express 5 modular monolith with strict TypeScript, an independent npm lockfile, and no database client usage. [`app.ts`](../backend/src/app.ts) registers middleware and routes. [`server.ts`](../backend/src/server.ts) reads runtime configuration, starts the HTTP listener, and drains connections on termination. `/health` reports liveness. `/api/v1/me` verifies a user and returns the identifier in an explicit DTO. See [OpenAPI](../backend/openapi.yaml).
+The standalone backend is an Express 5 modular monolith with strict TypeScript and an independent npm lockfile. It configures separate application and Gmail credential pools when supplied with Phase 4 persistence settings. The application sets verified ownership inside a transaction for RLS. The writer invokes the private credential routine. Termination drains HTTP connections and ends both pools. `/health` reports liveness and `/api/v1/me` returns a verified user ID. [Backend guide](../backend/README.md) and [OpenAPI contract](../backend/openapi.yaml)
 
-The [server-only Next client](../frontend/src/lib/backend/client.ts) reads the current cookie-scoped Supabase session when invoked. It forwards only the access token to Express on the fixed `/api/v1/me` path. Express calls the configured Supabase Auth project using `getUser(token)`, verifies the returned identity, and responds with the DTO. The Next client validates that response and returns a typed outcome. The session's user object and forwarded header values carry no authority for this request. Existing frontend screens and actions have no dependency on the client. [Supabase server-side auth guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client), [Next.js Backend for Frontend guide](https://nextjs.org/docs/app/guides/backend-for-frontend)
+The server-only Next client forwards the cookie-scoped session's access token to Express. Express independently calls Supabase Auth `getUser(token)` for protected operations. During Phase 4, `BULKMAILER_EXPRESS_PERSISTENCE=true` activates the business endpoints for templates, campaign drafts and recipients, sender metadata and dashboard data. The Gmail callback also supplies a separate service key to the temporary credential bridge. Enabled routes return controlled errors when the backend fails. Legacy queries are selected only in legacy mode. [Next client](../frontend/src/lib/backend/client.ts) and [cutover runbook](phases/phase-4-hosted-cutover.md)
 
 ## Application authentication
 
