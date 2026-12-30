@@ -1,0 +1,27 @@
+services:
+  redis:
+    image: redis:7.4.11-alpine
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - ./users.acl:/usr/local/etc/redis/users.acl:ro
+      - ./healthcheck.secret:/run/secrets/healthcheck:ro
+      - ${BULKMAILER_REDIS_DATA_DIR:?Set the EBS-backed Redis data directory}:/data
+    mem_limit: 256m
+    pids_limit: 32
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/healthcheck) redis-cli --user health --raw ping | grep -qx PONG"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "3"

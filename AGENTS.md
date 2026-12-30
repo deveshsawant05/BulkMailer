@@ -40,3 +40,7 @@ Do not confuse excessive procedural caution with security. Maintain meaningful s
 Return one consolidated completion report per phase where practical.
 
 Never treat execution efficiency as permission to skip security verification, conceal failures or exceed the owner's authorization.
+
+## Phase 10 delivery
+
+Redis runs exclusively on the authorized EC2 host, including development. Use a loopback SSM tunnel for local Express and the separate BullMQ worker. PostgreSQL remains the delivery authority. Give the worker only Redis credentials, the development namespace, the internal Express endpoint and its dedicated service secret. [EC2 runbook](docs/DELIVERY_REDIS.md)

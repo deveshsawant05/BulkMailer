@@ -1,0 +1,3 @@
+user default off
+user health on #REPLACE_WITH_HEALTH_PASSWORD_SHA256 -@all +ping
+user delivery-dev on #REPLACE_WITH_DEVELOPMENT_PASSWORD_SHA256 ~bulkmailer-dev-*:delivery:* &bulkmailer-dev-*:delivery:* +@all -@admin -@dangerous +info +client|setname +client|setinfo +eval +evalsha +script|load +script|exists
