@@ -7,7 +7,7 @@
 | 2 | Centralized backend foundation after Phase 1 review. |
 | 3 | Authentication and authorization across the frontend/backend boundary. |
 | 4 | Database and data security after identity and ownership contracts are established. |
-| 5 | Sender management and Gmail integration using the approved credential boundary. |
+| 5 | Sender management and Gmail integration. Development acceptance complete. [Phase 5 evidence and release gates](phases/phase-5-completion.md) |
 | 6 | Templates and editors, including safe preview handling. |
 | 7 | Recipients and personalization using template and input contracts. |
 | 8 | Attachment management and ownership. |
