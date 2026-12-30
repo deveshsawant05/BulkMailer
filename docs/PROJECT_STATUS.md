@@ -41,3 +41,5 @@ The development database now has 22 application tables. The cutover preserved th
 ## Phase 5 boundary
 
 Phase 5 implements send-only Gmail sender management, shared mailbox identity, local disconnection, explicit verification, a compact authenticated shell and sender-free drafting. The forward migration was verified on the authorized development project. Acceptance used actual Supabase Auth, PostgREST and the two restricted PostgreSQL pools over verified TLS. Google responses in that run were synthetic. Live Google authorization and an owner-confirmed verification destination remain separate acceptance items. [Phase 5 evidence](phases/phase-5-completion.md)
+
+Phase 5 remains open. The existing Google Cloud project's production audience is shared with application sign-in and blocks the required Testing-mode sender acceptance. [Live acceptance blocker](phases/phase-5-completion.md#live-acceptance-blocker)
