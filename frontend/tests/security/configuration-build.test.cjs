@@ -115,13 +115,13 @@ for (const engine of ["turbopack", "webpack"]) {
     assert.ok(!hits(assets, rejected) && !hits(assets, unsafeUrl));
   });
 
-  test(`${engine} rejects a Client Component importing Gmail configuration`, async (t) => {
+  test(`${engine} rejects a Client Component importing the Gmail BFF`, async (t) => {
     const app = await sandbox();
     t.after(() => app.close());
     useWebpackDiagnostics(app, engine);
     fixture(app, {
-      "page.jsx": `'use client'; import {getGmailConfig} from '@/lib/config/gmail';
-      export default function Probe(){return <button onClick={() => getGmailConfig()}>Probe</button>;}`,
+      "page.jsx": `'use client'; import {senderOperation} from '@/lib/gmail/sender-bff';
+      export default function Probe(){return <button onClick={() => senderOperation("oauth/start", {})}>Probe</button>;}`,
     });
     const build = app.launch(["build", `--${engine}`], app.publicConfig);
     assert.equal(await finished(build), 1);

@@ -22,6 +22,7 @@ const badgeVariants = cva(
   },
 );
 
+/** @param {React.ComponentProps<"div"> & import("class-variance-authority").VariantProps<typeof badgeVariants>} props */
 function Badge({ className, variant, ...props }) {
   return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
 }

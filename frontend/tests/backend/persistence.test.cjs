@@ -1,11 +1,10 @@
 const assert = require("node:assert/strict");
-const { randomBytes } = require("node:crypto");
 const { readFileSync, readdirSync } = require("node:fs");
 const { test } = require("node:test");
 const { PGlite } = require("@electric-sql/pglite");
 const { listen } = require("../../../backend/tests/fixtures/loopback.cjs");
 const { createApp } = require("../../../backend/dist/app.js");
-const { gmailWriter, restrictedDatabase } = require("../../../backend/dist/modules/data/pools.js");
+const { restrictedDatabase } = require("../../../backend/dist/modules/data/pools.js");
 const { load } = require("../fixtures/source-module.cjs");
 const config = require("../../src/lib/config/public-validation.cjs");
 
@@ -45,13 +44,9 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
       };
     },
   });
-  const secret = randomBytes(32).toString("base64url");
   const app = createApp({
     database: restrictedDatabase(withRole("bulkmailer_app"), "bulkmailer_app"),
-    gmailBridge: gmailWriter(
-      restrictedDatabase(withRole("bulkmailer_gmail_writer"), "bulkmailer_gmail_writer"),
-      secret,
-    ),
+    gmailWriter: restrictedDatabase(withRole("bulkmailer_gmail_writer"), "bulkmailer_gmail_writer"),
     verifyUser: async (token) => {
       if (token === access) return { status: "verified", userId: owner };
       if (token === otherAccess) return { status: "verified", userId: other };
@@ -59,10 +54,10 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
     },
   });
   const origin = await listen(t, app);
-  const next = (token, key) =>
+  const next = (token) =>
     load(
       source,
-      { NODE_ENV: "test", BACKEND_BASE_URL: origin, BULKMAILER_GMAIL_BRIDGE_KEY: key },
+      { NODE_ENV: "test", BACKEND_BASE_URL: origin },
       {
         "server-only": {},
         "@/lib/config/public-validation.cjs": config,
@@ -73,37 +68,22 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
         },
       },
     );
-  const primary = next(access, secret);
-  const secondary = next(otherAccess, secret);
+  const primary = next(access);
+  const secondary = next(otherAccess);
   const call = (kind, path, method, body) =>
     primary.businessRequest(primary.persistenceResult[kind], path, method, body);
-  const senderPayload = {
-    gmailEmail: "sender@example.test",
-    encryptedAccessToken: "1".repeat(32) + ":ab:" + "2".repeat(32),
-    encryptedRefreshToken: "3".repeat(32) + ":cd:" + "4".repeat(32),
-    expiresAt: null,
-    scope: null,
-  };
-  await assert.rejects(
-    next(access, randomBytes(32).toString("base64url")).persistGmailCredential(senderPayload),
+  const {
+    rows: [sender],
+  } = await db.query(
+    "insert into public.gmail_connections (user_id, gmail_email, authorization_status) values ($1, $2, 'connected') returning id, gmail_email",
+    [owner, "sender@example.test"],
   );
-  await primary.persistGmailCredential(senderPayload);
-  const [sender] = await call("senders", "gmail-connections");
-  assert.equal(sender.gmail_email, senderPayload.gmailEmail);
+  assert.deepEqual(await call("senders", "gmail-connections"), [sender]);
   assert.deepEqual(
     await secondary.businessRequest(secondary.persistenceResult.senders, "gmail-connections"),
     [],
   );
   await reset;
-  assert.ok(
-    (
-      await db.query(
-        "select 1 from private.gmail_credentials where connection_id = $1 and encrypted_refresh_token = $2",
-        [sender.id, senderPayload.encryptedRefreshToken],
-      )
-    ).rows.length,
-  );
-
   const input = {
     name: "Template",
     description: "",

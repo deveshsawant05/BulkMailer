@@ -56,7 +56,7 @@ test("missing campaign fields prevent a write and Express failures stay on the s
     requests++;
     throw new Error("Application data is temporarily unavailable.");
   });
-  for (const field of Object.keys(draft)) {
+  for (const field of ["name", "subject_template", "body_template"]) {
     assert.equal((await createCampaign({ ...draft, [field]: "" })).success, false, field);
   }
   assert.equal(requests, 0);

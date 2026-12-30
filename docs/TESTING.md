@@ -7,7 +7,7 @@ From `frontend/`, install the locked dependencies with `npm ci`. Tests use synth
 | Command | What it runs |
 | --- | --- |
 | `npm test` | Noninteractive default suite with unit tests and disposable PostgreSQL integration tests. |
-| `npm run test:unit` | Node's test runner exercises the real action and configuration source with small provider stubs. It covers recipient normalization and deduplication, draft orchestration, template validation, configuration matrices, Gmail guard ordering, and AES-GCM compatibility. |
+| `npm run test:unit` | Node's test runner exercises the real action and configuration source with small provider stubs. It covers recipient normalization and deduplication, draft orchestration, template validation, configuration matrices, the Gmail BFF origin and redirect boundary, and malformed or repeated callback fields. |
 | `npm run test:integration` | In-memory PGlite applies the actual schema to each fresh database. The fixture supplies Supabase-style roles and `auth.uid()` and checks writes, rollback, and account boundaries under those roles. No Docker or existing database is needed. |
 | `npm run test:e2e` | Playwright launches Chromium and an isolated production build. It checks the six public routes, ten sign-in redirects, five assets, keyboard navigation, labels, and responsive widths. |
 | `npm run test:security` | Runs isolated Next.js compilation, reload, import-boundary, and canary tests. Turbopack and Webpack each reject client imports of server-only Gmail configuration and of the Express API client. |
@@ -15,7 +15,7 @@ From `frontend/`, install the locked dependencies with `npm ci`. Tests use synth
 
 Install the pinned browser with `npm exec --offline -- playwright install chromium`. On Linux runners that need system packages, use `npm exec --offline -- playwright install --with-deps chromium`. The Playwright suite normally binds `127.0.0.1:32180`. Set `BULKMAILER_TEST_PORT` to an available port if needed. Temporary app copies and Playwright results live under ignored `frontend/.test-work/`. Fixtures close their own servers and remove their own sandbox. The browser checks use the bundled Montserrat font and block off-origin requests. Ordinary runtime configuration and UI are left in place.
 
-The browser suite runs without a configured or listening Express backend. The contract suite loads the frontend transport with a synthetic cookie-session adapter. It checks bearer forwarding, verified and rejected identity, redirects, and transport failures. The persistence test runs the actual Express routes and Gmail writer routine against migrated PGlite through an injected connection adapter. It does not verify the real PostgreSQL driver, live Next.js cookies, hosted Auth or PostgREST.
+The browser suite runs without a configured or listening Express backend. The contract suite loads the frontend transport with a synthetic cookie-session adapter. It checks bearer forwarding, verified and rejected identity, redirects, and transport failures. The persistence suite runs actual Express routes and private Gmail routines against migrated PGlite through an injected connection adapter. It does not verify the real PostgreSQL driver, live Next.js cookies, hosted Auth or PostgREST.
 
 The offline database tests run the versioned SQL and policies. The real PostgreSQL probe also runs a restricted application login without usage of the provider-owned `auth` schema. The hosted Phase 4 acceptance uses real Auth identities, PostgREST and the verified PostgreSQL pools. Google responses in the Gmail callback fixture are synthetic. Signed-in Unlayer, real Google sender authorization, production font delivery and full accessibility belong to their respective feature or release checks. [Phase 4 evidence](phases/phase-4-completion.md)
 
@@ -58,3 +58,9 @@ The offline suite covers fresh and populated database fixtures without altering 
 Record the checkpoint, environment type, role and expected/actual result for each gate. Keep credentials, tokens, ciphertext and recipient data out of evidence. The [Phase 4 completion report](phases/phase-4-completion.md) records the live data and credential checks. Phase 3 records the authorized real Auth lifecycle tests. SEC-001, SEC-002 and SEC-009 have separate acceptance criteria.
 
 Use the [hosted cutover runbook](phases/phase-4-hosted-cutover.md) for stage boundaries, role provisioning and recovery.
+
+## Phase 5 sender acceptance
+
+The backend suite checks signed Google identity claims, scope rejection, AES-GCM authentication, refresh error classification and the fixed verification payload. The frontend backend suite exercises migrated SQL and shared mailbox behavior with synthetic Google responses. The workspace Playwright tests cover signed-in sender layouts, the responsive drawer, native sender POST without JavaScript and a sender-free draft. Inspect snapshots in the ignored `frontend/.test-work/phase-5/` directory.
+
+For hosted acceptance use the already authorized development project, verified PostgreSQL TLS, two confirmed synthetic accounts, and a stubbed Google provider. Exercise actual anonymous and authenticated PostgREST denials, the separate restricted roles, concurrent callback consumption and mailbox verification, and campaign-reference preservation. Clean only task-created fixtures. Actual Google grants and live email require separate evidence. [Phase 5 results](phases/phase-5-completion.md)

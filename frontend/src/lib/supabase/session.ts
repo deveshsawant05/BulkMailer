@@ -17,6 +17,7 @@ export async function updateSession(request: NextRequest) {
   const authPage = request.method === "GET" && SIGN_IN_PAGES.has(pathname);
   const sessionHeaders = new Headers();
   sessionHeaders.set("Cache-Control", AUTH_CACHE_CONTROL);
+  if (pathname === "/api/auth/gmail/callback") sessionHeaders.set("Referrer-Policy", "no-referrer");
   if (authRoute) {
     const callback =
       pathname === "/auth/callback" ||

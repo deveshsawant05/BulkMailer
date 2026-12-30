@@ -5,6 +5,8 @@ import { createLogger } from "./lib/logger.ts";
 import { createUserVerifier } from "./modules/auth/verify-user.ts";
 import { openPersistence } from "./modules/data/pools.ts";
 
+import { googleGmail, readGmailConfig } from "./modules/gmail/google.ts";
+
 const logger = createLogger();
 
 function start() {
@@ -19,7 +21,16 @@ function start() {
   const persistence = openPersistence(process.env, () =>
     logger.error({ event: "database_pool_error" }),
   );
-  const app = createApp({ verifyUser: createUserVerifier(config), logger, ...persistence });
+  const gmailConfig = readGmailConfig(process.env);
+  const gmailProvider = gmailConfig
+    ? { config: gmailConfig, google: googleGmail(gmailConfig) }
+    : undefined;
+  const app = createApp({
+    verifyUser: createUserVerifier(config),
+    logger,
+    gmailProvider,
+    ...persistence,
+  });
   const server = createServer(
     {
       requestTimeout: 15_000,

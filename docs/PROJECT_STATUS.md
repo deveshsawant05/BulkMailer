@@ -6,7 +6,7 @@ BulkMailer is a pre-release app for preparing personalized email campaigns. The 
 | --- | --- |
 | Repository and tooling | Independent npm packages for Next.js in `frontend/` and Express in `backend/`. New TypeScript modules use strict checks. |
 | Templates and campaign drafts | Implemented. Action tests use stubs, and the PostgreSQL tests exercise draft persistence, rollback, and RLS. |
-| Sign-in and Gmail connection | Phase 3 implements email registration, password sign-in, Google PKCE, link-based signup verification and recovery, and local/global logout. Gmail sender authorization remains its separate Phase 5 boundary. Follow the [security register](SECURITY_FINDINGS.md) for hosted verification and release gaps. |
+| Sign-in and Gmail connection | Phase 3 implements email registration, password sign-in, Google PKCE, link-based signup verification and recovery, and local/global logout. Phase 5 implements separate Gmail sender authorization, verification and owned connection management. Follow the [security register](SECURITY_FINDINGS.md) for hosted verification and release gaps. |
 | Analytics and delivery | Basic dashboard statistics exist. Delivery, scheduling, and full analytics remain pending. |
 | Engineering foundation | Phase 1 local implementation complete. Hosted CI verification is pending. |
 | Backend | Express is the sole business persistence authority. The development project uses the Phase 4 schema and two verified, restricted logins. [Phase 4 evidence](phases/phase-4-completion.md) |
@@ -37,3 +37,7 @@ Final Phase 3 owner-approved UI and workflow verification completed on 2026-12-2
 ## Phase 4 boundary
 
 The development database now has 22 application tables. The cutover preserved the seven original Auth accounts and removed obsolete delivery tables. The local Next.js and Express apps use real restricted PostgreSQL pools over verified TLS. Application fixtures and test accounts were removed after live acceptance. See the [completion report](phases/phase-4-completion.md) for hosted and local results. The new table foundations precede the corresponding user-facing features. Phase 5 and public deployment require separate authorization.
+
+## Phase 5 boundary
+
+Phase 5 implements send-only Gmail sender management, shared mailbox identity, local disconnection, explicit verification, a compact authenticated shell and sender-free drafting. The forward migration was verified on the authorized development project. Acceptance used actual Supabase Auth, PostgREST and the two restricted PostgreSQL pools over verified TLS. Google responses in that run were synthetic. Live Google authorization and an owner-confirmed verification destination remain separate acceptance items. [Phase 5 evidence](phases/phase-5-completion.md)

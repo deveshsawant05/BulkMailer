@@ -86,6 +86,6 @@ Apply each pattern when its functionality is approved.
 
 ## Baseline observations
 
-The existing shell already supplies icon collapse and a mobile drawer. Its desktop defaults are 16 rem expanded and 3 rem collapsed, which differ from the new desktop targets at a 16 px root size. Campaign creation and template creation and editing currently display slash-separated headers. The sidebar also has a sample profile fallback, and some authenticated routes use local colour and spacing classes. Address affected deviations when their UI work is approved. Existing dark tokens provide a foundation for future appearance preferences.
+The Phase 5 shell uses a 224 px expanded sidebar, 60 px collapsed sidebar and a 48 px top bar. The profile menu displays the verified signed-in identity and links only to available settings and sign-out actions. Contextual back controls replace the existing slash-separated campaign and template headers. Existing dark tokens remain available for the separately approved appearance preferences.
 
 Phase 3 automated checks covered keyboard focus, labels, password visibility, responsive dimensions and both sign-in choices. Final Forgot Password evidence is under `frontend/.test-work/phase-3-finalization/` as `forgot-desktop.png` and `forgot-mobile.png`. Full contrast and assistive technology verification remain pending.

@@ -8,7 +8,7 @@ const migrations = new URL(
   require("node:url").pathToFileURL(__filename),
 );
 const files = readdirSync(migrations)
-  .filter((file) => file.endsWith(".sql"))
+  .filter((file) => file < "20261229000500" && file.endsWith(".sql"))
   .sort();
 const owner = "10000000-0000-4000-8000-000000000001";
 const other = "10000000-0000-4000-8000-000000000002";

@@ -1,6 +1,5 @@
 import pg, { type PoolConfig } from "pg";
 import { ApiError } from "../../middleware/errors.ts";
-import type { GmailBridge } from "../gmail/credential-bridge.ts";
 import type { Database } from "./database.ts";
 
 export function restrictedDatabase(
@@ -39,36 +38,11 @@ export function restrictedDatabase(
   };
 }
 
-export function gmailWriter(writer: Database, serviceSecret: string): GmailBridge {
-  return {
-    serviceSecret,
-    async save(userId, input) {
-      const client = await writer.connect();
-      try {
-        await client.query("select private.save_gmail_connection($1, $2, $3, $4, $5, $6)", [
-          userId,
-          input.gmailEmail,
-          input.encryptedAccessToken,
-          input.encryptedRefreshToken,
-          input.expiresAt,
-          input.scope,
-        ]);
-      } catch (error) {
-        client.release(true);
-        throw error;
-      }
-      client.release();
-    },
-  };
-}
-
 export function openPersistence(env: NodeJS.ProcessEnv, poolError: () => void) {
   const appUrl = env.BULKMAILER_DATABASE_URL;
   const writerUrl = env.BULKMAILER_GMAIL_WRITER_DATABASE_URL;
-  const serviceSecret = env.BULKMAILER_GMAIL_BRIDGE_KEY;
-  if (!appUrl && !writerUrl && !serviceSecret) return undefined;
-  if (!appUrl || !writerUrl || !serviceSecret || !/^[A-Za-z0-9_-]{43}$/.test(serviceSecret))
-    throw new Error("Incomplete Phase 4 persistence configuration");
+  if (!appUrl && !writerUrl) return undefined;
+  if (!appUrl || !writerUrl) throw new Error("Incomplete persistence configuration");
 
   function settings(connectionString: string): PoolConfig {
     const url = URL.parse(connectionString);
@@ -107,7 +81,7 @@ export function openPersistence(env: NodeJS.ProcessEnv, poolError: () => void) {
   writer.on("error", poolError);
   return {
     database: restrictedDatabase(application, "bulkmailer_app"),
-    gmailBridge: gmailWriter(restrictedDatabase(writer, "bulkmailer_gmail_writer"), serviceSecret),
+    gmailWriter: restrictedDatabase(writer, "bulkmailer_gmail_writer"),
     async close() {
       await Promise.all([application.end(), writer.end()]);
     },

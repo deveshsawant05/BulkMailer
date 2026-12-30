@@ -70,7 +70,7 @@ export const persistenceResult = {
   empty: z.null(),
 };
 
-async function persistenceFetch(path: string, method: string, body?: unknown, bridgeKey?: string) {
+async function persistenceFetch(path: string, method: string, body?: unknown) {
   // Read the request cookies even when the backend origin is unavailable at build time.
   const supabase = await createClient();
   const endpoint = getEndpoint(`/api/v1/${path}`);
@@ -83,7 +83,6 @@ async function persistenceFetch(path: string, method: string, body?: unknown, br
     Accept: "application/json",
   };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (bridgeKey) headers["X-BulkMailer-Bridge-Key"] = bridgeKey;
   const response = await fetch(endpoint, {
     method,
     headers,
@@ -115,20 +114,6 @@ export async function businessRequest<T>(
   const output = z.object({ data: schema }).safeParse(await response.json().catch(() => null));
   if (!output.success) throw new Error("Invalid application data response.");
   return output.data.data;
-}
-
-export async function persistGmailCredential(payload: {
-  gmailEmail: string;
-  encryptedAccessToken: string;
-  encryptedRefreshToken: string;
-  expiresAt: string | null;
-  scope: string | null;
-}) {
-  const key = process.env.BULKMAILER_GMAIL_BRIDGE_KEY;
-  if (!key || !/^[A-Za-z0-9_-]{43}$/.test(key))
-    throw new Error("Gmail credential storage is unavailable.");
-  const response = await persistenceFetch("internal/gmail-connection", "POST", payload, key);
-  if (response.status !== 204) throw new Error("Invalid Gmail credential storage response.");
 }
 
 function readIdentity(payload: unknown): string | undefined {

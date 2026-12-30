@@ -92,7 +92,6 @@ test("real PostgreSQL pools isolate requests, roll back failures and enforce dis
       NODE_ENV: "test",
       BULKMAILER_DATABASE_URL: url("fixture_app"),
       BULKMAILER_GMAIL_WRITER_DATABASE_URL: url("fixture_writer", writerPassword),
-      BULKMAILER_GMAIL_BRIDGE_KEY: randomBytes(32).toString("base64url"),
     };
     persistence = openPersistence(env, () => {});
     const { database } = persistence;
@@ -166,30 +165,28 @@ test("real PostgreSQL pools isolate requests, roll back failures and enforce dis
       { code: "57014" },
     );
 
-    const bridge = () =>
-      asPrimary(app.post("/api/v1/internal/gmail-connection")).set(
-        "X-BulkMailer-Bridge-Key",
-        env.BULKMAILER_GMAIL_BRIDGE_KEY,
+    await asPrimary(app.post("/api/v1/internal/gmail-connection")).send({}).expect(404);
+    const writerConnection = await persistence.gmailWriter.connect();
+    try {
+      await assert.rejects(writerConnection.query("select * from private.gmail_credentials"), {
+        code: "42501",
+      });
+      const start = await writerConnection.query(
+        "select private.begin_gmail_oauth($1, $2, null, $3, 'synthetic-ciphertext', 'synthetic-nonce') as result",
+        [owner, owner, "synthetic-state-hash"],
       );
-    const gmail = {
-      gmailEmail: "sender@example.test",
-      encryptedAccessToken: "1".repeat(32) + ":ab:" + "2".repeat(32),
-      encryptedRefreshToken: "3".repeat(32) + ":cd:" + "4".repeat(32),
-      expiresAt: null,
-      scope: null,
-    };
-    await bridge()
-      .send({ ...gmail, user_id: other })
-      .expect(400);
-    await bridge().send(gmail).expect(204, "");
-    await admin.query(
-      "alter table private.gmail_credentials add check (scope <> 'fixture-rejected')",
-    );
-    await bridge()
-      .send({ ...gmail, gmailEmail: "changed@example.test", scope: "fixture-rejected" })
-      .expect(500);
-    const { rows } = await admin.query("select user_id, gmail_email from public.gmail_connections");
-    assert.deepEqual(rows, [{ user_id: owner, gmail_email: gmail.gmailEmail }]);
+      assert.equal(start.rows[0].result, "ok");
+      const consume = () =>
+        writerConnection.query("select private.consume_gmail_oauth($1, $2, $3) as result", [
+          owner,
+          owner,
+          "synthetic-state-hash",
+        ]);
+      assert.ok((await consume()).rows[0].result);
+      assert.equal((await consume()).rows[0].result, null);
+    } finally {
+      writerConnection.release();
+    }
     const writer = new Client({ connectionString: env.BULKMAILER_GMAIL_WRITER_DATABASE_URL });
     await writer.connect();
     try {

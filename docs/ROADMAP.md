@@ -25,7 +25,9 @@ See [project status](PROJECT_STATUS.md) for completed work and [security finding
 
 | Capability | Proposed phase |
 | --- | --- |
-| Profile, preferences and shared application shell | Phase 5 subtask |
+| Shared authenticated application shell | Included in Phase 5 |
+| Profile editing, preferences and password management | Deferred to an approved account-settings scope |
+| Profile picture storage | Deferred until storage work is approved |
 | Onboarding checklist | Phase 9 |
 | Operational notifications | Phases 10-11 |
 | Notification centre and preferences | Phase 11 |
@@ -34,4 +36,4 @@ See [project status](PROJECT_STATUS.md) for completed work and [security finding
 | Billing administration | Phase 13 |
 | Final retention and cleanup verification | Phase 15 |
 
-These placements require separate feature approval. The [Phase 4 completion report](phases/phase-4-completion.md) records the hosted database cutover and the accepted persistence boundary.
+Future placements require separate feature approval. The [Phase 4 completion report](phases/phase-4-completion.md) records the hosted database cutover and the accepted persistence boundary.

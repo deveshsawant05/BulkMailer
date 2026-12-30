@@ -3,7 +3,7 @@
 | ID | Evidence and impact | Deferred work |
 | --- | --- | --- |
 | ARCH-001 | Strict TypeScript covers TypeScript modules. Existing JSX and JS are outside global `checkJs`. | Incremental migration in relevant feature phases. |
-| ARCH-002 | The dashboard, campaign and template actions now share the [verified-user helper](../frontend/src/lib/supabase/identity.ts). | Resolved for these application actions in Phase 3. Gmail sender authorization remains a separate Phase 5 boundary. |
+| ARCH-002 | The dashboard, campaign and template actions now share the [verified-user helper](../frontend/src/lib/supabase/identity.ts). | Resolved for these application actions in Phase 3. Phase 5 uses the shared session transport and independently verified Express bearer identity for Gmail sender authorization. |
 | ARCH-003 | [Supabase clients](../frontend/src/lib/supabase/) serve Auth. Express SQL uses explicit projections and the Next server client validates the wire DTOs. | Phase 4 removes frontend business-data queries. Review the benefit of generated database types when later phases expand SQL access. |
 | ARCH-004 | [Campaign updates](../frontend/src/app/actions/campaigns.ts) use an `any` payload. | Phase 9 alongside campaign validation and persistence review. |
 | ARCH-005 | The [Unlayer wrapper](../frontend/src/components/templates/unlayer-email-builder.jsx) leaves editor interfaces weakly typed. | Phase 6 using supported editor types. |
@@ -14,3 +14,5 @@
 See the status and deferred work for each item. Their scope is separate from [security remediation](SECURITY_FINDINGS.md).
 
 Phase 2 keeps the Next.js key pre-bundle guard in place and maintains equivalent key classification in the independently installable backend. The contract suite checks both against the same fixture matrix when either boundary changes. Current first-party backend TypeScript is strict, with `skipLibCheck` for the Supabase SDK's conflicting WebAuthn declaration. Revisit that setting when the SDK declaration is compatible with the compiler's WebAuthn types.
+
+Phase 5 retires frontend Google credential handling and the temporary bridge. It leaves the Phase 4 profile and preference foundations for a separate account-settings scope. The eventual delivery implementation must consume verification usage by shared mailbox and revisit credential refresh and authorization status at send time.

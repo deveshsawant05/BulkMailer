@@ -1,6 +1,6 @@
 import { json, Router, type Request, type RequestHandler } from "express";
 import { z } from "zod";
-import { ApiError } from "../../middleware/errors.ts";
+import { ApiError, parseJsonBody } from "../../middleware/errors.ts";
 import { requireVerifiedUser } from "../auth/require-user.ts";
 import type { VerifyUser } from "../auth/verify-user.ts";
 import { asOwner, type Database, type Query } from "./database.ts";
@@ -137,12 +137,52 @@ export function dataRoutes(database: Database, verifyUser: VerifyUser) {
   );
 
   router.get(
+    "/gmail-senders",
+    route(
+      async (query, owner) =>
+        (
+          await query(
+            `select id, gmail_email, display_name, case when disconnected_at is not null
+       then 'disconnected' else authorization_status end as status
+       from public.gmail_connections where user_id = $1 order by gmail_email, id`,
+            [owner],
+          )
+        ).rows,
+    ),
+  );
+  router.put(
+    "/gmail-senders/:id",
+    parseJsonBody,
+    route(async (query, owner, request) => {
+      const { displayName } = checked(
+        z.strictObject({
+          displayName: z
+            .string()
+            .trim()
+            .max(100)
+            .regex(/^[^\p{Cc}\p{Cf}]*$/u),
+        }),
+        request.body,
+      );
+      return first(
+        (
+          await query(
+            `update public.gmail_connections set display_name = nullif($3, '')
+       where user_id = $1 and id = $2 returning id`,
+            [owner, rowId(request), displayName],
+          )
+        ).rows,
+      );
+    }),
+  );
+
+  router.get(
     "/gmail-connections",
     route(
       async (query, owner) =>
         (
           await query(
-            "select id, gmail_email from public.gmail_connections where user_id = $1 and disconnected_at is null order by id",
+            "select id, gmail_email from public.gmail_connections where user_id = $1 and disconnected_at is null and authorization_status = 'connected' order by gmail_email, id",
             [owner],
           )
         ).rows,

@@ -33,11 +33,10 @@ export default async function CampaignDetailsPage({ params }) {
             className="flex items-center gap-2 text-sm font-medium text-zinc-500 transition-colors hover:text-blue-600 dark:text-zinc-400 dark:hover:text-blue-400"
           >
             <ArrowLeft className="h-4 w-4" />
-            Campaigns
+            Back to Campaigns
           </Link>
           {campaign && (
             <>
-              <span className="text-zinc-300 dark:text-zinc-700">/</span>
               <h1 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {campaign.name}
               </h1>

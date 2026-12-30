@@ -18,26 +18,25 @@ Application registration, login, and recovery use the trusted `AUTH_APP_ORIGIN`.
 
 ### Express backend
 
-Configure database URLs, Supabase Auth settings and the bridge key privately using [backend/.env.example](backend/.env.example). Start Express from `backend/` with `npm run dev`. The development listener defaults to `127.0.0.1:4000`. Set `NODE_EXTRA_CA_CERTS` to the verified provider CA before startup when required by the endpoint. Use `npm run build` and `npm start` for compiled startup. [Backend guide](backend/README.md), [API contract](backend/openapi.yaml)
+Configure database URLs, and Supabase Auth settings privately using [backend/.env.example](backend/.env.example). Start Express from `backend/` with `npm run dev`. The development listener defaults to `127.0.0.1:4000`. Set `NODE_EXTRA_CA_CERTS` to the verified provider CA before startup when required by the endpoint. Use `npm run build` and `npm start` for compiled startup. [Backend guide](backend/README.md), [API contract](backend/openapi.yaml)
 
-Set the server-only frontend `BACKEND_BASE_URL` to `http://127.0.0.1:4000` in development and share `BULKMAILER_GMAIL_BRIDGE_KEY` with the backend. Use HTTPS in production. Templates, campaigns, sender metadata and dashboard actions require Express. [API client](frontend/src/lib/backend/client.ts)
+Set the server-only frontend `BACKEND_BASE_URL` to `http://127.0.0.1:4000` in development. Use HTTPS in production. Templates, campaigns, sender metadata and dashboard actions require Express. [API client](frontend/src/lib/backend/client.ts)
 
 ### Supabase public configuration
 
 Set `NEXT_PUBLIC_SUPABASE_URL` to an absolute HTTPS project URL without credentials, a query, or a fragment. HTTP is allowed for loopback URLs. Use a Supabase publishable key or a supported legacy `anon` JWT for `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Next.js validates both settings before development or production compilation and rejects privileged, malformed, and unknown key classes. Restart the development server to apply changes to either public setting. The browser receives these validated values. Key classification checks structure and role, while Supabase verifies credentials and enforces user authentication and Row Level Security. Verify the key type and project at its source. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys), [Next.js environment variables](https://nextjs.org/docs/app/guides/environment-variables)
 
-### Optional Gmail connection
+### Optional Gmail sender authorization
 
-For Gmail authorization, set `GOOGLE_CLIENT_ID`, confidential `GOOGLE_CLIENT_SECRET`, and confidential `ENCRYPTION_KEY`. The app validates these settings and `GOOGLE_REDIRECT_URI` before starting authorization or exchanging a code. To use `http://localhost:3000/api/auth/gmail/callback` in development, omit the `GOOGLE_REDIRECT_URI` line from your local env file. Explicit HTTP callbacks are limited to loopback addresses in development. Production requires an explicit HTTPS callback. Use the path `/api/auth/gmail/callback` without credentials, a query, or a fragment, and match the URI registered with Google exactly. Gmail settings are needed only for the Gmail feature. [Google OAuth callback requirements](https://developers.google.com/identity/protocols/oauth2/web-server)
+Apply the Phase 5 migration before running this version against an existing application database. Configure the four `GMAIL_*` settings in the backend only. Give the Gmail sender integration its own Google OAuth project, separate from Supabase sign-in and from any legacy project with broader consent. Register the exact Next.js callback `/api/auth/gmail/callback` on the same origin as `AUTH_APP_ORIGIN`. Production requires HTTPS. Local development allows loopback HTTP. Gmail authorization requests `openid`, `email` and `gmail.send`. [Google web server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)
 
-The app uses the UTF-8 bytes of `ENCRYPTION_KEY` directly with AES-256-GCM and requires exactly 32 bytes. For a new key, run the command below privately from `frontend/`. It uses Node's cryptographically secure random generator and encodes 24 random bytes as 32 unpadded Base64url characters. Those ASCII characters are the 32 UTF-8 bytes the app uses. Keep the value as generated. Hex-encoding 32 random bytes would produce a 64-byte text value.
+Generate `GMAIL_ENCRYPTION_KEY` privately as 32 random bytes encoded with unpadded base64url. Keep it with backend secrets and use a new key for Phase 5. Legacy connections require reauthorization. Changing the key invalidates stored Phase 5 credentials. For example, run this from `backend/` and copy the entry privately into the ignored `.env` file.
 
 ```sh
-node -e "require('node:fs').writeFileSync('.env.generated-key.local', 'ENCRYPTION_KEY=' + require('node:crypto').randomBytes(24).toString('base64url') + '\n', { flag: 'wx', mode: 0o600 })"
+node -e "require('node:fs').writeFileSync('.env.generated-key.local', 'GMAIL_ENCRYPTION_KEY=' + require('node:crypto').randomBytes(32).toString('base64url') + '\n', { flag: 'wx', mode: 0o600 })"
 ```
 
-The command creates a new ignored local file without printing the key or overwriting an existing file. Privately copy the generated entry into `frontend/.env.local` and remove the temporary file once you have saved the entry.
-
+External Google OAuth projects in Testing mode typically issue Gmail refresh tokens that expire after seven days. Restrict test users to the authorized accounts and complete the applicable Google consent and verification requirements before public release. [Google OAuth token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
 ## Development and checks
 
 Use Node.js 24.15.0 and its bundled npm to reproduce CI for both packages. Each package has lint, typecheck, format verification, tests, and a production build. The [testing guide](docs/TESTING.md) covers package-specific commands, browser and security checks, and the frontend/backend contract suite.

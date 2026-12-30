@@ -10,7 +10,8 @@ flowchart LR
   Browser --> Auth[Supabase Auth]
   Next --> Auth
   Browser --> Editor[Unlayer editor]
-  Next --> Google[Google Gmail authorization]
+  Browser --> Google[Google Gmail authorization]
+  Express --> Google
   Next -->|Server-only bearer and business client| Express[Express API]
   Express --> Auth
   Express -->|Separate application and Gmail writer pools| DB
@@ -20,7 +21,7 @@ flowchart LR
 | --- | --- |
 | Browser Supabase Auth, [cookie-scoped client](../frontend/src/lib/supabase/server.ts), auth route handlers and proxy | Phase 3 applies verified-email checks on protected requests and user-scoped server actions. Supabase Auth remains the identity provider. |
 | Express owns application data access under restricted PostgreSQL roles and RLS | Phase 4 verifies the hosted permissions model and withdraws browser-role application access. |
-| [Gmail routes](../frontend/src/app/api/auth/gmail/) exchange sender authorization codes and store encrypted tokens. The [connection list](../frontend/src/app/actions/campaigns.ts) selects account metadata. | Phase 5 migrates sender management and credential access. |
+| The [Next Gmail BFF](../frontend/src/app/api/auth/gmail/) handles browser redirects and native POSTs. [Express Gmail](../backend/src/modules/gmail/) owns state, identity validation, token exchange and refresh, verification and authorization changes. | Phase 5 implementation. The API exposes only owned connection metadata. |
 | [Template UI](../frontend/src/components/templates/) and [actions](../frontend/src/app/actions/templates.ts) manage templates and rendered HTML. | Phase 6 migrates template functionality and isolates previews. |
 | [Campaign actions](../frontend/src/app/actions/campaigns.ts) prepare recipients and call the draft transaction. | Phases 7–9 address recipients, attachments, and campaigns. |
 | [Dashboard actions](../frontend/src/app/actions/dashboard.ts) obtain counts and recent records from Express. | Phase 14 expands analytics. |
@@ -29,9 +30,9 @@ flowchart LR
 
 ## Express service and frontend client
 
-The standalone backend is an Express 5 modular monolith with strict TypeScript and an independent npm lockfile. It configures separate application and Gmail credential pools when supplied with Phase 4 persistence settings. The application sets verified ownership inside a transaction for RLS. The writer invokes the private credential routine. Termination drains HTTP connections and ends both pools. `/health` reports liveness and `/api/v1/me` returns a verified user ID. [Backend guide](../backend/README.md) and [OpenAPI contract](../backend/openapi.yaml)
+The standalone backend is an Express 5 modular monolith with strict TypeScript and an independent npm lockfile. It configures separate application and Gmail credential pools when supplied with Phase 4 persistence settings. The application sets verified ownership inside a transaction for RLS. The Gmail role invokes narrowly scoped private routines for authorization attempts, owned credentials and verification accounting. Termination drains HTTP connections and ends both pools. `/health` reports liveness and `/api/v1/me` returns a verified user ID. [Backend guide](../backend/README.md) and [OpenAPI contract](../backend/openapi.yaml)
 
-The server-only Next client forwards the cookie-scoped session's access token to Express. Express independently calls Supabase Auth `getUser(token)` for protected operations. Templates, campaign drafts and recipients, sender metadata and dashboard queries use this path exclusively. The Gmail callback also supplies a separate service key to the credential bridge. It encrypts OAuth tokens before forwarding them to the bridge. Business operations return controlled errors when Express is unavailable. [Next client](../frontend/src/lib/backend/client.ts) and [cutover runbook](phases/phase-4-hosted-cutover.md)
+The server-only Next client forwards the cookie-scoped session's access token to Express. Express independently calls Supabase Auth `getUser(token)` for protected operations. Templates, campaign drafts and recipients, sender metadata and dashboard queries use this path exclusively. Express consumes one-use OAuth state for the verified Supabase session before calling Google. The Gmail integration encrypts refresh tokens before persistence and refreshes access tokens on demand. The browser BFF never receives Gmail credentials. Business operations return controlled errors when Express is unavailable. [Next client](../frontend/src/lib/backend/client.ts) and [Phase 5 evidence](phases/phase-5-completion.md)
 
 ## Application authentication
 

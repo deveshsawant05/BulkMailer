@@ -8,18 +8,21 @@ import { me } from "./modules/auth/me.ts";
 import type { VerifyUser } from "./modules/auth/verify-user.ts";
 import type { Database } from "./modules/data/database.ts";
 import { dataRoutes } from "./modules/data/routes.ts";
-import { credentialBridge, type GmailBridge } from "./modules/gmail/credential-bridge.ts";
+import type { GmailConfig, GoogleGmail } from "./modules/gmail/google.ts";
+import { gmailRoutes } from "./modules/gmail/routes.ts";
 import { health } from "./modules/health/health.ts";
 
 export function createApp({
   verifyUser,
   logger = createLogger(),
-  gmailBridge,
+  gmailWriter,
+  gmailProvider,
   database,
 }: {
   verifyUser: VerifyUser;
   logger?: Logger;
-  gmailBridge?: GmailBridge;
+  gmailWriter?: Database;
+  gmailProvider?: { config: GmailConfig; google: GoogleGmail };
   database?: Database;
 }) {
   const app = express();
@@ -31,8 +34,7 @@ export function createApp({
 
   app.get("/health", health);
   app.get("/api/v1/me", me(verifyUser));
-  if (gmailBridge)
-    app.post("/api/v1/internal/gmail-connection", ...credentialBridge(verifyUser, gmailBridge));
+  if (gmailWriter) app.use("/api/v1/gmail", gmailRoutes(gmailWriter, verifyUser, gmailProvider));
   if (database) app.use("/api/v1", dataRoutes(database, verifyUser));
 
   app.use(notFound);

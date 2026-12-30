@@ -1,31 +1,50 @@
-import { NextResponse } from "next/server";
-import { google } from "googleapis";
-import { getGmailConfig } from "@/lib/config/gmail";
+import { z } from "zod";
+import { isAuthRequestOrigin } from "@/lib/auth/config";
+import { businessRequest } from "@/lib/backend/client";
+import {
+  googleRedirect,
+  senderOperation,
+  senderRedirect,
+  senderResponse,
+} from "@/lib/gmail/sender-bff";
 
-export async function GET() {
-  const config = getGmailConfig();
-  if ("error" in config) {
-    return NextResponse.json({ error: config.error }, { status: 500 });
+const input = z.discriminatedUnion("operation", [
+  z.strictObject({ operation: z.literal("connect") }),
+  z.strictObject({ operation: z.enum(["reconnect", "verify", "disconnect"]), id: z.uuid() }),
+  z.strictObject({ operation: z.literal("name"), id: z.uuid(), displayName: z.string().max(100) }),
+]);
+
+export async function POST(request: Request) {
+  if (!isAuthRequestOrigin(request.headers.get("origin")))
+    return senderResponse("Invalid origin.", 403);
+  if (request.headers.get("content-type")?.split(";")[0] !== "application/x-www-form-urlencoded")
+    return senderResponse("Invalid form.", 400);
+  const length = Number(request.headers.get("content-length"));
+  if (!Number.isSafeInteger(length) || length < 1 || length > 4096)
+    return senderResponse("Invalid form.", 400);
+  const encoded = await request.text().catch(() => "");
+  if (encoded.length > 4096) return senderResponse("Invalid form.", 400);
+  const fields = new URLSearchParams(encoded);
+  if ([...fields.keys()].some((key) => fields.getAll(key).length !== 1))
+    return senderResponse("Invalid form.", 400);
+  const checked = input.safeParse(Object.fromEntries(fields));
+  if (!checked.success) return senderResponse("Invalid form.", 400);
+  const form = checked.data;
+  try {
+    if (form.operation === "connect" || form.operation === "reconnect") {
+      const connectionId = form.operation === "reconnect" ? form.id : undefined;
+      const { status, url } = await senderOperation("gmail/oauth/start", { connectionId });
+      return status === "redirect" ? googleRedirect(url) : senderRedirect(status);
+    }
+    if (form.operation === "name") {
+      await businessRequest(z.object({ id: z.uuid() }), "gmail-senders/" + form.id, "PUT", {
+        displayName: form.displayName,
+      });
+      return senderRedirect("name_saved");
+    }
+    const { status } = await senderOperation("gmail/" + form.id + "/" + form.operation, {});
+    return senderRedirect(status);
+  } catch {
+    return senderRedirect("unavailable");
   }
-
-  const oauth2Client = new google.auth.OAuth2(
-    config.clientId,
-    config.clientSecret,
-    config.redirectUri,
-  );
-
-  const scopes = [
-    "https://www.googleapis.com/auth/gmail.send",
-    "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/userinfo.email",
-    "https://www.googleapis.com/auth/userinfo.profile",
-  ];
-
-  const authUrl = oauth2Client.generateAuthUrl({
-    access_type: "offline",
-    scope: scopes,
-    prompt: "consent", // Force consent to ensure we get a refresh token
-  });
-
-  return NextResponse.redirect(authUrl);
 }

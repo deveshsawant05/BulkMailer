@@ -162,10 +162,33 @@ paths:
       security: [{ SupabaseBearer: [] }]
       responses:
         "200": { description: Recent owned templates and usage counts in the data array. }
-  /api/v1/internal/gmail-connection:
-    post:
-      summary: Store the existing Gmail callback's encrypted credentials.
-      security: [{ SupabaseBearer: [], GmailBridgeKey: [] }]
+  /api/v1/gmail-senders:
+    get:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Owned sender metadata. Disconnected rows are retained.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, gmail_email, display_name, status]
+                      properties:
+                        id: { type: string, format: uuid }
+                        gmail_email: { type: string, format: email }
+                        display_name: { type: [string, "null"], maxLength: 100 }
+                        status:
+                          enum: [verification_pending, connected, reconnect_required, disconnected]
+  /api/v1/gmail-senders/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      security: [{ SupabaseBearer: [] }]
       requestBody:
         required: true
         content:
@@ -173,16 +196,149 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [gmailEmail, encryptedAccessToken, encryptedRefreshToken, expiresAt, scope]
+              required: [displayName]
               properties:
-                gmailEmail: { type: string, format: email, maxLength: 254 }
-                encryptedAccessToken: { type: string, maxLength: 7000 }
-                encryptedRefreshToken: { type: string, maxLength: 7000 }
-                expiresAt: { type: [string, "null"], format: date-time }
-                scope: { type: [string, "null"], maxLength: 1024 }
+                displayName: { type: string, maxLength: 100, description: Empty clears the name. }
       responses:
-        "204": { description: Stored credentials. No response body. }
-        "404": { description: Bridge disabled or service authentication rejected. }
+        "200": { description: Updated sender ID in data.id. }
+        "404": { description: The caller does not own this sender or the ID does not exist. }
+  /api/v1/gmail/oauth/start:
+    post:
+      security: [{ SupabaseBearer: [] }]
+      description: Initiated by the BFF after verifying a same-origin native POST. The verified bearer must carry a Supabase session ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                connectionId:
+                  { type: string, format: uuid, description: Existing owned reconnect target. }
+      responses:
+        "200":
+          description: Short-lived Google redirect or a fixed status. The BFF immediately navigates to the allowlisted authorization URL.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status: { enum: [redirect, try_later, unavailable] }
+                      url:
+                        {
+                          type: string,
+                          format: uri,
+                          description: Google authorization URL,
+                          present only with redirect status.,
+                        }
+  /api/v1/gmail/oauth/callback:
+    post:
+      security: [{ SupabaseBearer: [] }]
+      description: The BFF forwards bounded callback fields with the initiating user's session. A matched attempt is consumed before token exchange.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [state, cancelled, code]
+                  properties:
+                    state: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                    cancelled: { const: false }
+                    code: { type: string, minLength: 1, maxLength: 2048 }
+                - type: object
+                  additionalProperties: false
+                  required: [state, cancelled]
+                  properties:
+                    state: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                    cancelled: { const: true }
+      responses:
+        "200":
+          description: Fixed status in data.status. The BFF redirects to Settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status:
+                        enum:
+                          [
+                            saved,
+                            already_connected,
+                            cancelled,
+                            invalid_state,
+                            start_again,
+                            wrong_mailbox,
+                            missing_refresh,
+                            grant_mismatch,
+                            unsupported,
+                            provider_failed,
+                            unavailable,
+                          ]
+  /api/v1/gmail/{id}/verify:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      security: [{ SupabaseBearer: [] }]
+      description: Explicitly send the fixed verification message to the verified Google address derived on the server.
+      requestBody: { $ref: "#/components/requestBodies/EmptyInput" }
+      responses:
+        "200":
+          description: Fixed status in data.status. Accepted means provider acceptance only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status:
+                        {
+                          enum:
+                            [
+                              accepted,
+                              rejected,
+                              uncertain,
+                              reconnect_required,
+                              try_later,
+                              unavailable,
+                            ],
+                        }
+  /api/v1/gmail/{id}/disconnect:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      security: [{ SupabaseBearer: [] }]
+      description: Disable the owned connection and remove its local authorization. Sender IDs and campaign references remain valid.
+      requestBody: { $ref: "#/components/requestBodies/EmptyInput" }
+      responses:
+        "200":
+          description: Fixed status in data.status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status: { enum: [disconnected, unavailable] }
 components:
   parameters:
     Id:
@@ -195,6 +351,11 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 5 }
   requestBodies:
+    EmptyInput:
+      required: true
+      content:
+        application/json:
+          schema: { type: object, additionalProperties: false }
     TemplateInput:
       required: true
       content:
@@ -229,10 +390,6 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-    GmailBridgeKey:
-      type: apiKey
-      in: header
-      name: X-BulkMailer-Bridge-Key
   headers:
     RequestId:
       description: Server-generated request identifier.

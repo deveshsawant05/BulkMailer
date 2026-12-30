@@ -90,7 +90,7 @@ For feature changes, verify the normal entry point and relevant failure cases. C
 
 ## Examples and deferred follow-up
 
-[`campaigns.ts`](../frontend/src/app/actions/campaigns.ts) uses a server action, verified user identity, and a database transaction for draft creation. [`templates.ts`](../frontend/src/app/actions/templates.ts) normalizes template input and returns expected errors. [`use-mobile.jsx`](../frontend/src/hooks/use-mobile.jsx) shows a focused shared hook. The [Gmail callback](../frontend/src/app/api/auth/gmail/callback/route.ts) and [token encryption helper](../frontend/src/lib/gmail/token-encryption.ts) illustrate route and integration placement, with the security gaps below still open. The browser and server Supabase clients have separate entry points in [`lib/supabase/`](../frontend/src/lib/supabase/).
+[`campaigns.ts`](../frontend/src/app/actions/campaigns.ts) uses a server action, verified user identity, and a database transaction for draft creation. [`templates.ts`](../frontend/src/app/actions/templates.ts) normalizes template input and returns expected errors. [`use-mobile.jsx`](../frontend/src/hooks/use-mobile.jsx) shows a focused shared hook. The [Gmail callback](../frontend/src/app/api/auth/gmail/callback/route.ts) and [backend Gmail credential module](../backend/src/modules/gmail/secrets.ts) illustrate the BFF and Express credential boundaries. The browser and server Supabase clients have separate entry points in [`lib/supabase/`](../frontend/src/lib/supabase/).
 
 | Finding | Convention and follow-up |
 | --- | --- |

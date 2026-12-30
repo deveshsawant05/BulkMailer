@@ -26,9 +26,8 @@ export default async function EditTemplatePage({ params }) {
             className="flex items-center gap-2 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            Templates
+            Back to Templates
           </Link>
-          <span className="text-zinc-300 dark:text-zinc-700">/</span>
           <div className="flex items-center gap-2">
             <Pencil className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
             <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate max-w-xs">

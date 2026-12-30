@@ -53,9 +53,6 @@ export default function CreateCampaignPage() {
       const connectionsRes = await getGmailConnections();
       if (connectionsRes.success) {
         setGmailConnections(connectionsRes.data || []);
-        if (connectionsRes.data && connectionsRes.data.length === 1) {
-          setGmailConnectionId(connectionsRes.data[0].id);
-        }
       }
       setLoadingData(false);
     }
@@ -81,10 +78,6 @@ export default function CreateCampaignPage() {
     setError("");
     if (!name.trim()) {
       setError("Campaign name is required.");
-      return;
-    }
-    if (!gmailConnectionId) {
-      setError("Please select a sender account.");
       return;
     }
     if (!templateId || !bodyTemplate) {
@@ -131,19 +124,15 @@ export default function CreateCampaignPage() {
   return (
     <Sidebar>
       <main className="flex-1 min-h-screen bg-[#f8f9fc] dark:bg-zinc-950 flex flex-col">
-        {/* Breadcrumb Header */}
         <div className="bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-6 py-3 flex items-center gap-3 shrink-0">
           <Link
             href="/campaigns"
             className="flex items-center gap-2 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            Campaigns
+            Back to Campaigns
           </Link>
-          <span className="text-zinc-300 dark:text-zinc-700">/</span>
-          <span className="text-sm font-semibold text-zinc-900 dark:text-white">
-            Create Campaign
-          </span>
+          <h1 className="text-lg font-semibold text-zinc-900 dark:text-white">Create Campaign</h1>
         </div>
 
         <div className="max-w-4xl w-full mx-auto px-6 py-8 flex flex-col gap-6">
@@ -201,19 +190,23 @@ export default function CreateCampaignPage() {
             </div>
             <div className="p-5 flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">
-                  Sender Account <span className="text-red-500">*</span>
+                <Label
+                  htmlFor="draft-sender"
+                  className="text-xs font-bold text-zinc-500 uppercase tracking-widest"
+                >
+                  Sender account (optional)
                 </Label>
                 <div className="relative">
                   <div className="absolute left-0 top-0 h-10 w-10 flex items-center justify-center text-zinc-400 bg-zinc-50 dark:bg-zinc-800 border-r border-zinc-200 dark:border-zinc-700 rounded-l-xl pointer-events-none">
                     <Plug className="w-4 h-4" />
                   </div>
                   <select
+                    id="draft-sender"
                     value={gmailConnectionId}
                     onChange={(e) => setGmailConnectionId(e.target.value)}
                     className="h-10 w-full pl-11 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800/50 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
-                    <option value="">-- Select an Account --</option>
+                    <option value="">Choose later</option>
                     {gmailConnections.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.gmail_email}
@@ -221,12 +214,6 @@ export default function CreateCampaignPage() {
                     ))}
                   </select>
                 </div>
-                {gmailConnections.length === 0 && (
-                  <p className="text-xs text-amber-600 mt-1">
-                    No connected accounts found. You must connect a Gmail account before creating a
-                    campaign.
-                  </p>
-                )}
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -296,7 +283,7 @@ export default function CreateCampaignPage() {
           <div className="flex items-center justify-end gap-3 mt-2">
             <Button
               type="button"
-              disabled={isSaving || gmailConnections.length === 0}
+              disabled={isSaving}
               onClick={handleSave}
               className="h-10 px-5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium shadow-sm shadow-blue-600/20 gap-2 transition-all"
             >
