@@ -11,6 +11,8 @@
 | ARCH-007 | Demo components such as the [landing map](../frontend/src/components/landing-page/world-map.tsx) have no known active route consumers. | Verify actual usage during feature cleanup. |
 | ARCH-008 | Imports mix aliases and cross-directory relative paths. | Adopt [conventions](CONVENTIONS.md) in modules touched by feature work. |
 
+Phase 7 uses bounded workbook saves and imports for the initial development scale. Reassess editing and export pagination with measured workloads before defining a commercial campaign limit. Phase 9 still owns complete CC/BCC composition and final validation. Address-level suppression UX and opt-out rules require the approved product decision before delivery work.
+
 See the status and deferred work for each item. Their scope is separate from [security remediation](SECURITY_FINDINGS.md).
 
 Phase 2 keeps the Next.js key pre-bundle guard in place and maintains equivalent key classification in the independently installable backend. The contract suite checks both against the same fixture matrix when either boundary changes. Current first-party backend TypeScript is strict, with `skipLibCheck` for the Supabase SDK's conflicting WebAuthn declaration. Revisit that setting when the SDK declaration is compatible with the compiler's WebAuthn types.

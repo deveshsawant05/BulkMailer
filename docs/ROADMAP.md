@@ -9,7 +9,7 @@
 | 4 | Database and data security after identity and ownership contracts are established. |
 | 5 | Sender management and Gmail integration. Development acceptance complete. [Phase 5 evidence and release gates](phases/phase-5-completion.md) |
 | 6 | Templates and editors, safe previews, campaign snapshots and managed S3 images. Development acceptance complete. [Phase 6 evidence and release gates](phases/phase-6-completion.md) |
-| 7 | Recipients and personalization using template and input contracts. |
+| 7 | Reusable recipients, CSV import and export, campaign workbooks and recipient-specific previews. Development acceptance complete. [Phase 7 evidence](phases/phase-7-completion.md) |
 | 8 | Attachment management and ownership. |
 | 9 | Campaign management using sender, template, recipient, and attachment functionality. |
 | 10 | Delivery engine and isolated worker after core campaign flows. |
@@ -21,7 +21,7 @@
 
 See [project status](PROJECT_STATUS.md) for completed work and [security findings](SECURITY_FINDINGS.md) for release blockers. The owner approves each phase and may revise the sequence.
 
-The owner deferred the comprehensive authenticated redesign until major product functionality is implemented. The Phase 6 UI scope covers templates, editors and their campaign integration, guided by the [seven owner references](design/references/README.md) and [UI standard](UI_UX.md).
+The owner deferred the comprehensive authenticated redesign until major product functionality is implemented. Phases 6 and 7 cover templates, editors, recipients and their campaign integration, guided by the [seven owner references](design/references/README.md) and [UI standard](UI_UX.md).
 
 ## Proposed placements for owner review
 

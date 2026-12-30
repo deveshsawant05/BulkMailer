@@ -1,6 +1,6 @@
 # Database
 
-The BulkMailer development project uses PostgreSQL 17.12 and the [versioned Phase 4 migrations](../supabase/migrations/). The three approved migrations replaced the empty legacy application tables. A fourth migration adapts the draft routine to Supabase's provider-owned Auth schema permissions. The project retains the seven original Auth accounts. Phase 5 adds forward migration `20261229000500`. Use the migrations for a fresh application schema on an authorized Supabase project. [Hosted cutover](phases/phase-4-hosted-cutover.md)
+The BulkMailer development project uses PostgreSQL 17.12 and the [versioned Phase 4 migrations](../supabase/migrations/). The three approved migrations replaced the empty legacy application tables. A fourth migration adapts the draft routine to Supabase's provider-owned Auth schema permissions. The cutover preserved the seven Auth accounts present at that checkpoint. The current development project records migrations through `20261229000700`. Use the migrations for a fresh application schema on an authorized Supabase project. [Hosted cutover](phases/phase-4-hosted-cutover.md)
 
 ## Application tables
 
@@ -10,7 +10,7 @@ The BulkMailer development project uses PostgreSQL 17.12 and the [versioned Phas
 | `public` | `campaigns` and `campaign_recipients` store drafts and their ordered recipients. Owner-matched composite foreign keys protect template and sender references. Drafts are valid without a sender at the database boundary. |
 | `public` | `campaign_attachments` and `campaign_recipient_attachments` are foundations. Composite foreign keys require the recipient and attachment to share the same campaign. |
 | `public` | `profiles`, `user_preferences`, `account_controls`, `template_categories`, `template_favourites`, `template_variables` and `signatures` are foundations. The migrations backfill profiles, seed categories and support suspension checks in Express. |
-| `public` | `contacts`, `contact_fields`, `contact_field_values`, `contact_tags`, `contact_tag_members`, `recipient_lists` and `recipient_list_members` are foundations. Composite foreign keys keep joined records within one owner. |
+| `public` | `contacts`, `contact_fields`, `contact_field_values`, `contact_tags`, `contact_tag_members`, `recipient_lists` and `recipient_list_members` support reusable recipient workflows. Composite foreign keys keep joined records within one owner. |
 | `private` | `gmail_mailboxes` stores the unique verified Google issuer and subject. `gmail_credentials` holds per-connection encrypted authorization. `gmail_oauth_attempts` holds short-lived session-bound state hashes and encrypted PKCE verifiers. `gmail_verification_attempts` records outcome, mailbox, message and envelope-address counts. `admin_audit_events` is a foundation. |
 
 Phase 5 adds three private RLS-protected tables to the 22 Phase 4 application tables. The obsolete delivery tables and `job_status` enum were removed. Existing UI workflows cover templates, Gmail sender authorization, campaign drafts and dashboard statistics. The foundation tables precede their feature workflows.
@@ -23,6 +23,12 @@ The Gmail writer login inherits `bulkmailer_gmail_writer` and can execute the fi
 
 One owned connection is allowed per user and mailbox. The credential writer serializes same-owner mutations and mailbox verification claims. The global issuer/subject constraint resolves simultaneous connections across owners. Disconnect removes the local credential and keeps the connection, mailbox and campaign reference. Legacy rows retain their existing IDs and require an explicitly targeted fresh authorization. A legacy email comparison limits the reconnect target, while only Google's verified issuer and subject attach it to the shared identity.
 The migration history records `20261229000100`, `20261229000200`, `20261229000300` `20261229000400` and `20261229000500`. `supabase/schema.sql` is a historical baseline fixture used by the tests. [Testing](TESTING.md)
+
+## Phase 7 recipients
+
+Migration `20261229000700` grants contact, taxonomy and membership access only to the restricted application role, with transaction-local owner RLS and same-owner foreign keys. Contact uniqueness uses the existing owner and normalized email key. An owner-scoped transaction lock serializes contact imports and taxonomy changes. Field deletion cascades contact values, and list and tag deletion cascades only their memberships.
+
+Campaign rows retain ordered IDs, free-text values, existing CC/BCC fields and inclusion state. The generated included identity enforces one included primary address per draft using lowercased, trimmed email. Deferred unique constraints permit row reordering and address swaps in an atomic edit. Draft recipient updates lock the campaign and check a workbook revision. Source contact and list IDs are absent from campaign recipient rows. Restrictive policies limit application writes and campaign deletion to drafts.
 
 ## Phase 6 templates and images
 

@@ -23,7 +23,7 @@ flowchart LR
 | Express owns application data access under restricted PostgreSQL roles and RLS | Phase 4 verifies the hosted permissions model and withdraws browser-role application access. |
 | The [Next Gmail BFF](../frontend/src/app/api/auth/gmail/) handles browser redirects and native POSTs. [Express Gmail](../backend/src/modules/gmail/) owns state, identity validation, token exchange and refresh, verification and authorization changes. | Phase 5 implementation. The API exposes only owned connection metadata. |
 | [Template UI](../frontend/src/components/templates/) and [actions](../frontend/src/app/actions/templates.ts) manage templates and rendered HTML. | Phase 6 migrates template functionality and isolates previews. |
-| [Campaign actions](../frontend/src/app/actions/campaigns.ts) prepare recipients and call the draft transaction. | Phases 7–9 address recipients, attachments, and campaigns. |
+| [Recipient actions](../frontend/src/app/actions/recipients.ts) and [campaign actions](../frontend/src/app/actions/campaigns.ts) call Express for reusable contacts and independent draft workbooks. | Phase 7 implements recipients and personalization. Attachments and campaign review follow in Phases 8 and 9. |
 | [Dashboard actions](../frontend/src/app/actions/dashboard.ts) obtain counts and recent records from Express. | Phase 14 expands analytics. |
 
 - [Next config](../frontend/next.config.mjs) validates public Supabase settings before bundling. [Configuration modules](../frontend/src/lib/config/) separate the browser-safe accessor from server-only Gmail settings. See [database behavior](DATABASE.md) and [open security boundaries](SECURITY_FINDINGS.md).
@@ -39,6 +39,12 @@ The server-only Next client forwards the cookie-scoped session's access token to
 Next Server Actions own registration, password login, email-link verification, and recovery. They validate FormData and exact request origin before calling Supabase. Google starts in Supabase using PKCE and a fixed application callback. The callback exchanges only a validated code and limits destinations to explicitly permitted internal routes. Express verifies the bearer token on data requests and returns HTTP 403 when a verified identity lacks a confirmed email. Campaign, dashboard and template queries run with a transaction-local identity under RLS.
 
 Recovery mail carries a signed application state bound to the requested email and a Supabase token hash. The GET landing stages them in an HttpOnly cookie, then redirects to a clean path. A confirmation action verifies the token with a request-scoped Supabase client. The confirmed email must match the signed state before installing an SSR session. A second short-lived proof binds password reset to that verified user and access token. The app ends refresh sessions with global sign-out after password update. See the [authentication decision](decisions/0003-authentication-boundaries.md) and [release configuration](AUTH_DEPLOYMENT.md).
+
+## Recipients and personalization
+
+The authenticated recipient page and campaign workbook call Next server actions. Express validates all writes and resolves contact and list IDs using the caller's identity. CSV and tab-delimited paste share a bounded parser and the same contact or campaign validation. Imports stay in memory. Contact export keeps search terms in the server action request body and generates a fixed-name CSV download. Campaign export uses an authenticated BFF route.
+
+Draft snapshots retain independent string data and template mappings. Autosave submits a revision-checked transaction. The recipient preview reads the persisted row and the current independent template snapshot and calls the existing context-aware renderer. The browser displays sanitized HTML in the Phase 6 sandboxed iframe with only the configured managed image origin allowed by default.
 
 ## Approved future direction
 
