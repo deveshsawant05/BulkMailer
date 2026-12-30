@@ -5,7 +5,7 @@ BulkMailer is a pre-release app for preparing personalized email campaigns. The 
 | Area | Status |
 | --- | --- |
 | Repository and tooling | Independent npm packages for Next.js in `frontend/` and Express in `backend/`. New TypeScript modules use strict checks. |
-| Templates and campaign drafts | Implemented. Action tests use stubs, and the PostgreSQL tests exercise draft persistence, rollback, and RLS. |
+| Templates and campaign drafts | Phase 6 implementation and verification are tracked in the handoff and testing guide. The development database has the Phase 6 migration. |
 | Sign-in and Gmail connection | Phase 3 implements email registration, password sign-in, Google PKCE, link-based signup verification and recovery, and local/global logout. Phase 5 implements separate Gmail sender authorization, verification and owned connection management. Follow the [security register](SECURITY_FINDINGS.md) for hosted verification and release gaps. |
 | Analytics and delivery | Basic dashboard statistics exist. Delivery, scheduling, and full analytics remain pending. |
 | Engineering foundation | Phase 1 local implementation complete. Hosted CI verification is pending. |

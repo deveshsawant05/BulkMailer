@@ -2,6 +2,9 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import Sidebar from "@/components/global/sidebar";
+import { getTemplateChoices } from "@/app/actions/templates";
+import { CampaignTemplate } from "@/components/templates/campaign-template";
+import "../../templates/template-workspace.css";
 import { getCampaignById } from "@/app/actions/campaigns";
 
 const statusStyles = {
@@ -23,6 +26,7 @@ export default async function CampaignDetailsPage({ params }) {
   const { campaignId } = await params;
   const { data: campaign } = await getCampaignById(campaignId);
   const status = campaign?.status ?? "DRAFT";
+  const choices = campaign && status === "DRAFT" ? (await getTemplateChoices()).data : [];
 
   return (
     <Sidebar>
@@ -72,6 +76,7 @@ export default async function CampaignDetailsPage({ params }) {
                   <dd className="mt-1 text-sm">{campaign.recipient_count ?? 0}</dd>
                 </div>
               </dl>
+              <CampaignTemplate campaign={campaign} choices={choices} />
             </section>
           ) : (
             <p className="text-center text-sm text-red-500">Campaign not found.</p>

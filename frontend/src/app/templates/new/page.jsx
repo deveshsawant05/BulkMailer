@@ -1,61 +1,60 @@
-"use client";
-
-import { useSearchParams } from "next/navigation";
-import Sidebar from "@/components/global/sidebar";
-import TemplateForm from "@/components/templates/template-form";
-import premadeTemplates from "@/lib/data/premade-templates.json";
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { Suspense, useMemo } from "react";
+import { TemplateNavigation } from "@/components/templates/template-navigation";
+import Sidebar from "@/components/global/sidebar";
+import { editorSettings } from "@/app/actions/template-workspace";
+import { TemplateEditor } from "@/components/templates/template-editor";
+import "../template-workspace.css";
 
-function NewTemplateContent() {
-  const searchParams = useSearchParams();
-  const prebuiltId = searchParams.get("prebuilt");
-
-  const selectedTemplate = useMemo(() => {
-    if (!prebuiltId) {
-      return { name: "", description: "", body_template: "" };
-    }
-    const templateDef = premadeTemplates.find((t) => t.id === prebuiltId);
-    if (!templateDef) {
-      return { name: "", description: "", body_template: "" };
-    }
-    return {
-      name: templateDef.name,
-      description: templateDef.description,
-      design: templateDef.design,
-    };
-  }, [prebuiltId]);
-
-  return (
-    <div className="flex-1 w-full max-w-[1600px] mx-auto px-5 md:px-8 py-6">
-      <TemplateForm key={prebuiltId} template={selectedTemplate} />
-    </div>
-  );
-}
-
-export default function NewTemplatePage() {
+export default async function NewTemplatePage({ searchParams }) {
+  const { editor: kind } = await searchParams;
+  const selected = kind === "standard" || kind === "visual";
+  const settings = selected ? await editorSettings() : null;
   return (
     <Sidebar>
-      <main className="flex-1 min-h-screen bg-[#f4f6fa] dark:bg-zinc-950 flex flex-col">
-        <div className="bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-6 py-2.5 flex items-center gap-2.5 shrink-0">
-          <Link
-            href="/templates"
-            className="flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Templates
-          </Link>
-          <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-            New Template
-          </span>
-        </div>
-        <Suspense
-          fallback={<div className="p-8 text-sm text-zinc-500 text-center">Loading...</div>}
-        >
-          <NewTemplateContent />
-        </Suspense>
-      </main>
+      <section className="mail-workspace">
+        {!selected ? (
+          <>
+            <Link className="mail-action w-fit" href="/templates">
+              Back to templates
+            </Link>
+            <div className="mail-actions">
+              <TemplateNavigation />
+              <h1>New template</h1>
+            </div>
+            <div className="mail-cards">
+              <div className="mail-panel">
+                <h2>Standard editor</h2>
+                <p className="text-sm">Compose a rich-text email with links, images and tables.</p>
+                <Link
+                  className="mail-action mail-primary w-fit"
+                  href="/templates/new?editor=standard"
+                >
+                  Choose Standard
+                </Link>
+              </div>
+              <div className="mail-panel">
+                <h2>Visual editor</h2>
+                <p className="text-sm">Arrange email sections with the drag-and-drop builder.</p>
+                <Link
+                  className="mail-action mail-primary w-fit"
+                  href="/templates/new?editor=visual"
+                >
+                  Choose Visual
+                </Link>
+              </div>
+            </div>
+          </>
+        ) : settings?.error ? (
+          <p role="alert">{settings.error}</p>
+        ) : (
+          <TemplateEditor
+            key={kind}
+            kind={kind}
+            groups={settings.groups}
+            initialSignatures={settings.signatures}
+          />
+        )}
+      </section>
     </Sidebar>
   );
 }

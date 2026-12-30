@@ -6,4 +6,12 @@ Phase 5 adds send-only Gmail OAuth, separate owned connections linked to a priva
 
 Phase 5 development acceptance is complete. The owner completed live Google consent. Hosted evidence confirms two Gmail-accepted verifications, one active sender and one locally disconnected sender without credentials. The dedicated sender client shares the existing Google Cloud project with Supabase sign-in. Keep sender disconnection local and review shared-project grants, revocation and production OAuth configuration before release.
 
-Supabase application sign-in, templates, campaign drafts and dashboard data remain on their established paths. Phase 6, public deployment and push need separate owner authorization. [Roadmap](ROADMAP.md), [UI standard](UI_UX.md)
+Supabase application sign-in, templates, campaign drafts and dashboard data remain on their established paths. Public deployment and push require separate owner authorization. [Roadmap](ROADMAP.md), [UI standard](UI_UX.md)
+
+## Phase 6
+
+Development Supabase has migration `20261229000600`. The approved Phase 6 work adds owned templates and signatures, six published starters, structured Tiptap and Unlayer persistence, revision-checked saves, and independent campaign snapshots. Phase 7 remains outside this checkpoint.
+
+AWS S3 is the standard object store. Development email images use `bulkmailer-dev-email-images-p6-5a934c` in Sydney and `dy7npubbzvpxh.cloudfront.net` with OAC restricted to `images/*`. Local Express uses the scoped writer profile. Keep the provider CA for restricted PostgreSQL connections. [Storage setup and lifecycle](ARCHITECTURE.md#object-storage), [Phase 6 verification](TESTING.md#phase-6-acceptance), [security register](SECURITY_FINDINGS.md)
+
+The comprehensive authenticated redesign remains deferred. Preserve existing owner work on the shell when resuming this branch.

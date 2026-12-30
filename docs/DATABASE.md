@@ -23,3 +23,9 @@ The Gmail writer login inherits `bulkmailer_gmail_writer` and can execute the fi
 
 One owned connection is allowed per user and mailbox. The credential writer serializes same-owner mutations and mailbox verification claims. The global issuer/subject constraint resolves simultaneous connections across owners. Disconnect removes the local credential and keeps the connection, mailbox and campaign reference. Legacy rows retain their existing IDs and require an explicitly targeted fresh authorization. A legacy email comparison limits the reconnect target, while only Google's verified issuer and subject attach it to the shared identity.
 The migration history records `20261229000100`, `20261229000200`, `20261229000300` `20261229000400` and `20261229000500`. `supabase/schema.sql` is a historical baseline fixture used by the tests. [Testing](TESTING.md)
+
+## Phase 6 templates and images
+
+Migration `20261229000600` adds explicit JSON editor content and a revision for optimistic concurrency. Existing visual design comments are decoded and validated on demand. Templates with unavailable designs preserve preview and export. Published originals have a null owner and a publication timestamp. Callers copy them through Express into personal records. Campaign snapshots copy subject, sanitized HTML, resolved variable definitions, image references and source name in one transaction. Draft refresh preserves recipients. Deleting the source clears its foreign key while retaining the snapshot.
+
+Image metadata and references use RLS and explicit grants. Asset reservations precede S3 writes. Reference changes update the last-unreferenced timestamp, and cleanup claims eligible rows before deleting objects. The maintenance functions have no execute grants for browser roles or the normal Express runtime. [Storage guide](ARCHITECTURE.md#object-storage)

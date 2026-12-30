@@ -22,7 +22,13 @@ function getEndpoint(path = "/api/v1/me"): URL | undefined {
 const id = z.uuid();
 const template = z.object({
   id,
-  user_id: id,
+  user_id: id.nullable(),
+  category_slug: z.string().nullable().optional(),
+  editor_kind: z.enum(["standard", "visual"]).optional(),
+  editor_content: z.record(z.string(), z.unknown()).nullable().optional(),
+  revision: z.number().optional(),
+  favourite: z.boolean().optional(),
+  variables: z.array(z.object({ key: z.string(), fallback: z.string().nullable() })).optional(),
   name: z.string(),
   description: z.string().nullable(),
   subject_template: z.string(),
@@ -48,8 +54,11 @@ const campaign = z.object({
   finished_at: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
+  source_template_name: z.string().nullable().optional(),
   templates: z.object({ name: z.string() }).nullable().optional(),
 });
+export type Template = z.infer<typeof template>;
+
 export const persistenceResult = {
   templates: z.array(template),
   template,
@@ -82,11 +91,18 @@ async function persistenceFetch(path: string, method: string, body?: unknown) {
     Authorization: `Bearer ${token}`,
     Accept: "application/json",
   };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (body !== undefined)
+    headers["Content-Type"] =
+      body instanceof Uint8Array ? "application/octet-stream" : "application/json";
   const response = await fetch(endpoint, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body:
+      body instanceof Uint8Array
+        ? new Uint8Array(body)
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(10000),
@@ -98,6 +114,9 @@ async function persistenceFetch(path: string, method: string, body?: unknown) {
     if (response.status === 401) throw new Error("Sign in to continue.");
     if (response.status === 403) throw new Error("Access to this data is restricted.");
     if (response.status === 404) throw new Error("The requested item was not found.");
+    if (response.status === 409)
+      throw new Error("This template changed in another editor. Your changes are still here.");
+    if (response.status === 422) throw new Error("You have reached your 50 MiB image allowance.");
     if (response.status === 400) throw new Error("Check the supplied data.");
     throw new Error("Application data is temporarily unavailable.");
   }

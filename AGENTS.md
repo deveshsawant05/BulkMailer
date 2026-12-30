@@ -9,9 +9,19 @@
 - Work on local `main` unless instructed otherwise. Commit only when authorized. Do not rewrite history, discard changes, push, deploy, or use hosted Supabase, Vercel, AWS, Google Cloud, or other connected infrastructure without explicit approval.
 - Run relevant [checks](docs/TESTING.md) and report actual PASS, FAIL, BLOCKED, or UNVERIFIED outcomes. Update affected documentation and stop at the authorized phase boundary.
 - Treat simplicity and maintainability as requirements. Prefer existing framework capabilities and supported provider APIs. Add abstractions only for a demonstrated need.
-- Before implementing or modifying user-facing functionality, read and follow the authoritative [UI/UX design standard](docs/UI_UX.md) and inspect the relevant shared components. Preserve BulkMailer's palette, Montserrat interface, Genty Sans logo, original landing page and approved authentication. Reuse shared components for compact, responsive, accessible authenticated layouts, without breadcrumbs. Treat references as visual guidance within approved scope. Verify affected UI at desktop and mobile sizes and report deviations with screenshots or equivalent evidence. Get explicit owner approval for global font, palette or brand changes.
-- Keep feature-specific UI work within the approved scope. Preserve unrelated features, workflows and visual behavior.
 - Render sensitive forms with a native POST path that stays safe before hydration and when JavaScript is unavailable. Validate input and authorization on the server.
+
+## Mandatory visual design and quality standard
+
+Apply this standard in every phase. If existing UI guidance differs, follow this section.
+
+- Before implementing or modifying user-facing functionality, read and follow [docs/UI_UX.md](docs/UI_UX.md) and inspect the relevant shared components. Before implementing or modifying authenticated UI, also visually inspect all seven original owner-provided images in [docs/design/references/](docs/design/references/) and review the relevant rendered application screens. The seven images are BulkMailer's primary visual references for layout, proportions, spacing, hierarchy and information density.
+- Keep BulkMailer compact, colourful, refined, professional and information-dense throughout the application. Use theme-based accents, tinted surfaces, meaningful status colours and consistent component proportions. Avoid bland grayscale layouts, excessive whitespace, oversized components and unrelated palettes.
+- Preserve the existing colour theme, Montserrat interface typography and Genty Sans logo. Global font, palette or branding changes require explicit owner approval. Preserve the original landing page and approved authentication screens unless the owner explicitly authorizes changes.
+- Redesign authenticated pages and shared layout components as needed for visual consistency within the approved feature scope. Correct poor layouts and inconsistent components while preserving unrelated features, workflows and visual behaviour.
+- The comprehensive authenticated redesign is deferred until major product functionality is implemented. Phase 6 UI work is limited to templates, editors and their campaign integration. Use the seven references to guide compact, accessible interfaces within that scope.
+- Never introduce breadcrumbs or reserve a dedicated top bar solely for sidebar controls. Integrate collapse and expand controls into the sidebar. Keep the collapsed desktop icon rail accessible and provide an accessible, responsive mobile drawer with its trigger in the page header.
+- Verify affected UI at desktop and mobile sizes and document any deviations with visual evidence. For substantial UI changes, inspect and capture screenshots of the actual rendered application at both sizes, compare them with the primary references and correct meaningful visual inconsistencies before reporting completion. Passing functional tests alone does not establish visual design acceptance.
 
 ## Execution efficiency and owner approvals
 

@@ -8,7 +8,7 @@
 | 3 | Authentication and authorization across the frontend/backend boundary. |
 | 4 | Database and data security after identity and ownership contracts are established. |
 | 5 | Sender management and Gmail integration. Development acceptance complete. [Phase 5 evidence and release gates](phases/phase-5-completion.md) |
-| 6 | Templates and editors, including safe preview handling. |
+| 6 | Templates and editors, including safe preview handling and template integration with existing campaign drafts. Owner approved implementation, including S3 for persistent email images. |
 | 7 | Recipients and personalization using template and input contracts. |
 | 8 | Attachment management and ownership. |
 | 9 | Campaign management using sender, template, recipient, and attachment functionality. |
@@ -20,6 +20,8 @@
 | 15 | Final integration and security review before release. |
 
 See [project status](PROJECT_STATUS.md) for completed work and [security findings](SECURITY_FINDINGS.md) for release blockers. The owner approves each phase and may revise the sequence.
+
+The owner deferred the comprehensive authenticated redesign until major product functionality is implemented. The Phase 6 UI scope covers templates, editors and their campaign integration, guided by the [seven owner references](design/references/README.md) and [UI standard](UI_UX.md).
 
 ## Proposed placements for owner review
 

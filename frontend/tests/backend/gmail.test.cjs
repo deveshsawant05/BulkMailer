@@ -24,7 +24,9 @@ test("Sender OAuth, shared mailbox and verification use restricted versioned SQL
     .filter((name) => name.endsWith(".sql"))
     .sort();
   const migrate = (file) => db.exec(readFileSync("../supabase/migrations/" + file, "utf8"));
-  for (const file of files.slice(0, -1)) await migrate(file);
+  const senderMigration = files.findIndex((file) => file.startsWith("20261229000500_"));
+  assert.ok(senderMigration >= 0);
+  for (const file of files.slice(0, senderMigration)) await migrate(file);
   await db.query("insert into auth.users (id) values ($1), ($2)", [owner, other]);
   await db.query(
     "select private.save_gmail_connection($1, 'legacy@gmail.com', 'legacy-access', 'legacy-refresh', null, 'legacy-scope')",
@@ -40,7 +42,7 @@ test("Sender OAuth, shared mailbox and verification use restricted versioned SQL
     values ($1, $2, $3, 'legacy draft', 'subject', 'body')`,
     [campaign, owner, legacyId],
   );
-  await migrate(files.at(-1));
+  for (const file of files.slice(senderMigration)) await migrate(file);
   for (const role of [
     "anon",
     "authenticated",

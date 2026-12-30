@@ -13,6 +13,8 @@ This owner-approved standard governs future BulkMailer UI work. Authenticated sc
 
 ## Reference direction
 
+The owner deferred the comprehensive authenticated redesign until major product functionality is implemented. During Phase 6, apply these references to compact, accessible template and editor interfaces and their campaign integration. The seven original images remain the primary references for the later redesign.
+
 Use Corral and FlowAI as the primary references for compact navigation, shell layout, tables, toolbars and information density. Use the other references selectively for metrics, charts, email composition, attachments, editors and personalized previews. Apply BulkMailer's own colours, typography, logo and shared components. References guide layout, proportions, spacing, hierarchy and interactions within approved feature scope. Disregard their branding, sample data, breadcrumb paths, repeated page titles and unrelated functionality. See the [reference index](design/references/README.md) for the mapping.
 
 ## Authenticated shell and navigation

@@ -7,6 +7,8 @@ const apiErrors = {
   UNAUTHENTICATED: { status: 401, message: "Valid user credentials are required." },
   FORBIDDEN: { status: 403, message: "Verify your email to use this resource." },
   NOT_FOUND: { status: 404, message: "Resource not found." },
+  SAVE_CONFLICT: { status: 409, message: "This template changed in another session." },
+  IMAGE_QUOTA: { status: 422, message: "Image storage allowance exceeded." },
   PAYLOAD_TOO_LARGE: { status: 413, message: "Request body is too large." },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, message: "Unsupported request body encoding." },
   INTERNAL_ERROR: { status: 500, message: "Unexpected server error." },

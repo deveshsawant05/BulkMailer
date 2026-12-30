@@ -35,6 +35,9 @@ let fake;
 let origin;
 let calls;
 let draft;
+let savedTemplate;
+let templateWrites = [];
+let rejectSave = false;
 let next;
 
 test.beforeAll(async () => {
@@ -53,7 +56,39 @@ test.beforeAll(async () => {
     if (req.url === "/auth/v1/user") return res.end(JSON.stringify(user));
     if (!req.headers.authorization) return res.writeHead(401).end("{}");
     let data;
+    if (
+      (req.url === "/api/v1/templates" && req.method === "POST") ||
+      (req.url === "/api/v1/templates/" + templateId && req.method === "PUT")
+    ) {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const input = JSON.parse(body);
+      if (rejectSave) {
+        rejectSave = false;
+        return res.writeHead(503).end("{}");
+      }
+      templateWrites.push(input);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      savedTemplate = { ...template, ...input, revision: templateWrites.length };
+      return res.end(JSON.stringify({ data: savedTemplate }));
+    }
+    if (req.url === "/api/v1/templates/" + templateId)
+      return res.end(JSON.stringify({ data: savedTemplate ?? template }));
     switch (req.url) {
+      case "/api/v1/template-preview": {
+        let payload = "";
+        for await (const chunk of req) payload += chunk;
+        const parsed = JSON.parse(payload);
+        data = { html: parsed.body_template, subject: parsed.subject_template };
+        break;
+      }
+      case "/api/v1/template-library":
+      case "/api/v1/signatures":
+        data = [];
+        break;
+      case "/api/v1/template-categories":
+        data = [{ slug: "newsletters", label: "Newsletters" }];
+        break;
       case "/api/v1/gmail-senders":
         data = [sender];
         break;
@@ -61,7 +96,7 @@ test.beforeAll(async () => {
         data = [];
         break;
       case "/api/v1/templates":
-        data = [template];
+        data = [savedTemplate ?? template];
         break;
       case "/api/v1/gmail/oauth/start":
         calls.push(req.method);
@@ -74,6 +109,8 @@ test.beforeAll(async () => {
           draft = JSON.parse(body);
           data = {
             ...draft,
+            subject_template: template.subject_template,
+            body_template: template.body_template,
             id: senderId,
             user_id: owner,
             status: "DRAFT",
@@ -194,4 +231,101 @@ test("campaign draft saves from the standard form without a sender", async ({ pa
   await expect(page).toHaveURL(origin + "/campaigns");
   expect(draft.gmail_connection_id).toBeNull();
   expect(draft.recipients).toEqual(["first@example.test"]);
+});
+
+test("template editor saves current content and reopens the saved template at both widths", async ({
+  page,
+  context,
+}) => {
+  await signIn(context);
+  await page.route("**/*", (route) =>
+    route.request().url().startsWith("http://127.0.0.1:") ? route.continue() : route.abort(),
+  );
+  await page.goto(origin + "/templates");
+  await page.getByRole("link", { name: "New template" }).click();
+  await page.getByRole("link", { name: "Choose Standard" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Acceptance template");
+  await page.getByLabel("Subject", { exact: true }).fill("Hello {{first_name}}");
+  await page.getByRole("textbox", { name: "Email body" }).fill("First version");
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible({
+    timeout: 12000,
+  });
+  expect(templateWrites.at(-1).editor_content.type).toBe("doc");
+  const body = page.getByRole("textbox", { name: "Email body" });
+  rejectSave = true;
+  await body.fill("Changed draft");
+  await page.getByRole("button", { name: "Save now" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "temporarily unavailable" }),
+  ).toBeVisible();
+  await expect(body).toHaveText("Changed draft");
+  await page.getByRole("button", { name: "Save now" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  expect(templateWrites.at(-1).body_template).toContain("Changed draft");
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Email body" })).toHaveText("Changed draft");
+  await page.screenshot({ path: ".test-work/phase-6/editor-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const frame = page.locator('iframe[title="Desktop email preview"]');
+  await expect(frame).toHaveAttribute("sandbox", "");
+  await expect(frame).toHaveAttribute("srcdoc", /default-src 'none'/);
+  await page.getByRole("button", { name: "Mobile", exact: true }).click();
+  await page.screenshot({ path: ".test-work/phase-6/editor-mobile.png" });
+  await page.goto(origin + "/templates");
+  await page.getByRole("searchbox", { name: "Search" }).fill("Acceptance");
+  await expect(page.getByRole("heading", { name: "Acceptance template" })).toBeVisible();
+  await page.screenshot({ path: ".test-work/phase-6/library-mobile.png" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({ path: ".test-work/phase-6/library-desktop.png" });
+});
+
+test("live visual editor authors editable image metadata and variable content", async ({
+  page,
+  context,
+}) => {
+  test.skip(process.env.BULKMAILER_TEST_LIVE_UNLAYER !== "1", "Requires the public Unlayer SDK");
+  test.setTimeout(100000);
+  page.on("pageerror", (error) => console.log("Visual page error:", error.message));
+  await signIn(context);
+  await page.goto(origin + "/templates/new?editor=visual");
+  await page.getByLabel("Name", { exact: true }).fill("Visual acceptance");
+  await page.getByLabel("Subject", { exact: true }).fill("Welcome {{first_name}}");
+  await expect(page.getByRole("button", { name: "Save now" })).toBeEnabled({ timeout: 35000 });
+  await page
+    .getByLabel("HTTPS image URL")
+    .fill("https://example.invalid/images/{{first_name}}.png");
+  await page.getByLabel("Alternative text").fill("First image description");
+  await page.getByRole("button", { name: "Insert image" }).click();
+  await expect
+    .poll(() => templateWrites.at(-1)?.body_template, { timeout: 20000 })
+    .toContain("First image description");
+  await page.getByRole("button", { name: "Find images in design" }).click();
+  await page.getByLabel("Change image").selectOption("0");
+  await page.getByLabel("Alternative text").fill("Updated image description");
+  await page.getByRole("button", { name: "Update image" }).click();
+  await expect
+    .poll(() => templateWrites.at(-1)?.body_template, { timeout: 20000 })
+    .toContain("Updated image description");
+  await page.getByLabel("Choose variable").selectOption("first_name");
+  await page.getByRole("button", { name: "Insert in body" }).click();
+  await page.getByRole("button", { name: "Save now" }).click();
+  await expect
+    .poll(
+      () =>
+        templateWrites
+          .at(-1)
+          ?.editor_content?.body?.rows?.flatMap((row) =>
+            row.columns.flatMap((column) => column.contents),
+          )
+          .some((block) => block.type === "text" && block.values.text.includes("{{first_name}}")),
+      { timeout: 20000 },
+    )
+    .toBe(true);
+  await page.getByRole("button", { name: "Save now" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  expect(templateWrites.at(-1).editor_content.body.rows.length).toBeGreaterThan(0);
+  await page.screenshot({ path: ".test-work/phase-6/visual-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: ".test-work/phase-6/visual-mobile.png" });
 });

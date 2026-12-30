@@ -1,45 +1,36 @@
-import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Pencil } from "lucide-react";
-
 import { getTemplateById } from "@/app/actions/templates";
+import { editorSettings } from "@/app/actions/template-workspace";
 import Sidebar from "@/components/global/sidebar";
-import TemplateForm from "@/components/templates/template-form";
+import { TemplateEditor } from "@/components/templates/template-editor";
+import "../../template-workspace.css";
 
 export default async function EditTemplatePage({ params }) {
   const { id } = await params;
-  const result = await getTemplateById(id);
-
-  if (!result.success || !result.data) {
-    notFound();
-  }
-
-  const template = result.data;
-
+  const [result, settings] = await Promise.all([getTemplateById(id), editorSettings()]);
   return (
     <Sidebar>
-      <main className="flex-1 min-h-screen bg-[#f8f9fc] dark:bg-zinc-950">
-        {/* Header */}
-        <div className="bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-8 py-3 flex items-center gap-3">
-          <Link
-            href="/templates"
-            className="flex items-center gap-2 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Templates
-          </Link>
-          <div className="flex items-center gap-2">
-            <Pencil className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
-            <span className="text-sm font-semibold text-zinc-900 dark:text-white truncate max-w-xs">
-              {template.name || "Edit Template"}
-            </span>
-          </div>
-        </div>
-
-        <div className="max-w-[1600px] w-full mx-auto px-6 md:px-8 py-8">
-          <TemplateForm template={template} />
-        </div>
-      </main>
+      <section className="mail-workspace">
+        {result.data?.user_id && !settings.error ? (
+          <TemplateEditor
+            initial={result.data}
+            kind={result.data.editor_kind ?? "visual"}
+            groups={settings.groups}
+            initialSignatures={settings.signatures}
+          />
+        ) : (
+          <>
+            <Link className="mail-action w-fit" href="/templates">
+              Back to templates
+            </Link>
+            <p role="alert">
+              {result.error ||
+                settings.error ||
+                "This template is available in the premade library."}
+            </p>
+          </>
+        )}
+      </section>
     </Sidebar>
   );
 }

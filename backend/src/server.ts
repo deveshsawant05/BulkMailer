@@ -3,6 +3,7 @@ import { createApp } from "./app.ts";
 import { ConfigurationError, readConfig } from "./config/env.ts";
 import { createLogger } from "./lib/logger.ts";
 import { createUserVerifier } from "./modules/auth/verify-user.ts";
+import { openImageStorage } from "./modules/data/image-storage.ts";
 import { openPersistence } from "./modules/data/pools.ts";
 
 import { googleGmail, readGmailConfig } from "./modules/gmail/google.ts";
@@ -29,6 +30,7 @@ function start() {
     verifyUser: createUserVerifier(config),
     logger,
     gmailProvider,
+    imageStorage: openImageStorage(process.env),
     ...persistence,
   });
   const server = createServer(

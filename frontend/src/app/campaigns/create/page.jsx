@@ -28,7 +28,6 @@ export default function CreateCampaignPage() {
   const [templateId, setTemplateId] = useState("");
   const [gmailConnectionId, setGmailConnectionId] = useState("");
   const [subjectLine, setSubjectLine] = useState("");
-  const [bodyTemplate, setBodyTemplate] = useState("");
   const [recipients, setRecipients] = useState("");
 
   const recipientCount = new Set(
@@ -63,15 +62,8 @@ export default function CreateCampaignPage() {
     const selectedId = e.target.value;
     setTemplateId(selectedId);
 
-    if (selectedId) {
-      const t = templates.find((t) => t.id === selectedId);
-      if (t) {
-        if (t.subject_template) setSubjectLine(t.subject_template);
-        if (t.body_template) setBodyTemplate(t.body_template);
-      }
-    } else {
-      setBodyTemplate("");
-    }
+    const template = templates.find((item) => item.id === selectedId);
+    setSubjectLine(template?.subject_template ?? "");
   };
 
   const handleSave = async () => {
@@ -80,12 +72,8 @@ export default function CreateCampaignPage() {
       setError("Campaign name is required.");
       return;
     }
-    if (!templateId || !bodyTemplate) {
+    if (!templateId) {
       setError("A template is required for the email body.");
-      return;
-    }
-    if (!subjectLine.trim()) {
-      setError("Subject line is required.");
       return;
     }
 
@@ -96,8 +84,6 @@ export default function CreateCampaignPage() {
         description,
         template_id: templateId || undefined,
         gmail_connection_id: gmailConnectionId,
-        subject_template: subjectLine,
-        body_template: bodyTemplate,
         recipients,
       });
 
@@ -244,7 +230,7 @@ export default function CreateCampaignPage() {
                   </div>
                   <Input
                     value={subjectLine}
-                    onChange={(e) => setSubjectLine(e.target.value)}
+                    readOnly
                     placeholder="Enter subject line..."
                     className="h-10 pl-11 rounded-xl border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800/50 focus-visible:ring-blue-500 focus-visible:border-blue-400 text-sm font-medium"
                   />

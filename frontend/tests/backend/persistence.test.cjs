@@ -6,6 +6,8 @@ const { listen } = require("../../../backend/tests/fixtures/loopback.cjs");
 const { createApp } = require("../../../backend/dist/app.js");
 const { restrictedDatabase } = require("../../../backend/dist/modules/data/pools.js");
 const { load } = require("../fixtures/source-module.cjs");
+const sharp = require("../../../backend/node_modules/sharp");
+const { openImageStorage } = require("../../../backend/dist/modules/data/image-storage.js");
 const config = require("../../src/lib/config/public-validation.cjs");
 
 const owner = "10000000-0000-4000-8000-000000000001";
@@ -44,7 +46,22 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
       };
     },
   });
+  const storage = new Map();
+  const liveStorage =
+    process.env.BULKMAILER_TEST_LIVE_IMAGES === "1" ? openImageStorage(process.env) : undefined;
+  const assetOrigin = liveStorage?.origin ?? "https://example-fixture.cloudfront.net";
+  const imageStorage = {
+    origin: assetOrigin,
+    async put(key, bytes, mime) {
+      storage.set(key, { size: bytes.length, mime });
+      await liveStorage?.put(key, bytes, mime);
+    },
+    async remove() {
+      throw new Error("Fixture cleanup is explicit");
+    },
+  };
   const app = createApp({
+    imageStorage,
     database: restrictedDatabase(withRole("bulkmailer_app"), "bulkmailer_app"),
     gmailWriter: restrictedDatabase(withRole("bulkmailer_gmail_writer"), "bulkmailer_gmail_writer"),
     verifyUser: async (token) => {
@@ -172,4 +189,178 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
   assert.deepEqual(await call("campaigns", "campaigns"), []);
   assert.deepEqual(await call("templates", "templates"), []);
   await reset;
+
+  const api = async (path, method = "GET", body, bearer = access) => {
+    const response = await fetch(origin + "/api/v1/" + path, {
+      method,
+      headers: {
+        Authorization: "Bearer " + bearer,
+        ...(body
+          ? {
+              "Content-Type": Buffer.isBuffer(body)
+                ? "application/octet-stream"
+                : "application/json",
+            }
+          : {}),
+      },
+      body: Buffer.isBuffer(body) ? body : body ? JSON.stringify(body) : undefined,
+    });
+    const result = await response.json();
+    await reset;
+    return { status: response.status, data: result.data };
+  };
+  const library = await api("template-library");
+  assert.equal(library.data.length, 6);
+  assert.equal(new Set(library.data.map((template) => template.category_slug)).size, 6);
+  const visual = library.data.find((template) => template.editor_kind === "visual");
+  assert.equal((await api("templates/" + visual.id, "DELETE")).status, 404);
+  const copy = (await api("templates/" + visual.id + "/copy", "POST")).data;
+  assert.equal(copy.editor_kind, "visual");
+  assert.equal((await api("templates/" + copy.id, "GET", undefined, otherAccess)).status, 404);
+
+  const png = await sharp({ create: { width: 24, height: 24, channels: 3, background: "blue" } })
+    .png()
+    .toBuffer();
+  assert.equal((await api("template-images", "POST", Buffer.from("<svg/>"))).status, 400);
+  const upload = await api("template-images", "POST", png);
+  assert.equal(upload.status, 200);
+  const assetId = new URL(upload.data.url).pathname.split("/").at(-1).split(".")[0];
+  if (liveStorage) {
+    const response = await fetch(upload.data.url);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/png");
+    await response.body.cancel();
+    console.log("Live Express image fixture key", new URL(upload.data.url).pathname.slice(1));
+  }
+  assert.notEqual(storage.size, 0);
+  const tagged = {
+    name: "Structured fixture",
+    subject_template: "Hello {{first_name}}",
+    editor_kind: "standard",
+    category_slug: "newsletters",
+    variables: [{ key: "first_name", fallback: "Friend" }],
+    editor_content: {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Welcome {{first_name}}" }] },
+        { type: "image", attrs: { src: upload.data.url, alt: "Fixture image" } },
+      ],
+    },
+  };
+  const created = await api("templates", "POST", tagged);
+  assert.equal(created.status, 200);
+  assert.match(created.data.body_template, /Fixture image/);
+  assert.equal((await api("templates", "POST", tagged, otherAccess)).status, 400);
+  assert.equal(
+    (await api("templates/" + created.data.id + "/favourite", "PUT", { favourite: true })).status,
+    200,
+  );
+  assert.equal((await api("templates/" + created.data.id, "GET")).data.favourite, true);
+  const signature = await api("signatures", "POST", {
+    name: "Fixture sign-off",
+    body_html: '<p>Regards</p><img src="' + upload.data.url + '" alt="Fixture">',
+  });
+  assert.equal(signature.status, 200);
+  assert.equal((await api("signatures", "GET", undefined, otherAccess)).data.length, 0);
+  assert.equal((await api("signatures/" + signature.data.id, "DELETE")).status, 200);
+  const updatedTemplate = await api("templates/" + created.data.id, "PUT", {
+    ...tagged,
+    name: "Latest",
+    revision: 0,
+  });
+  assert.equal(updatedTemplate.status, 200);
+  assert.equal(
+    (await api("templates/" + created.data.id, "PUT", { ...tagged, name: "Stale", revision: 0 }))
+      .status,
+    409,
+  );
+  const examples = await api("templates/" + created.data.id + "/examples", "POST", {
+    first_name: "<Fixture>",
+  });
+  assert.match(examples.data.html, /&lt;Fixture&gt;/);
+  const snapshot = await api("campaigns", "POST", {
+    name: "Independent",
+    template_id: created.data.id,
+    subject_template: "Forged subject",
+    body_template: "Forged HTML",
+    recipients: ["fixture@example.test"],
+  });
+  assert.equal(snapshot.status, 200);
+  assert.equal(snapshot.data.subject_template, tagged.subject_template);
+  assert.deepEqual(snapshot.data.variable_definitions, [
+    { key: "first_name", fallback: "Friend", required: true },
+  ]);
+  assert.equal(snapshot.data.gmail_connection_id, null);
+  assert.equal(
+    (
+      await api("templates/" + created.data.id, "PUT", {
+        ...tagged,
+        subject_template: "Revised",
+        revision: 1,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await api("campaigns/" + snapshot.data.id, "GET")).data.subject_template,
+    tagged.subject_template,
+  );
+  assert.equal(
+    (
+      await api("campaigns/" + snapshot.data.id + "/template", "PUT", {
+        template_id: created.data.id,
+      })
+    ).data.subject_template,
+    "Revised",
+  );
+  assert.equal((await api("templates/" + created.data.id, "DELETE")).status, 200);
+  const historical = await api("campaigns/" + snapshot.data.id);
+  assert.match(historical.data.body_template, /Fixture image/);
+  assert.equal(historical.data.template_id, null);
+  assert.equal(
+    (await db.query("select unreferenced_at from public.image_assets where id=$1", [assetId]))
+      .rows[0].unreferenced_at,
+    null,
+  );
+  assert.equal((await db.query("select * from public.claim_expired_image()")).rows.length, 0);
+  assert.equal((await api("campaigns/" + snapshot.data.id, "DELETE")).status, 200);
+  assert.ok(
+    (await db.query("select unreferenced_at from public.image_assets where id=$1", [assetId]))
+      .rows[0].unreferenced_at,
+  );
+  assert.equal((await db.query("select * from public.claim_expired_image()")).rows.length, 0);
+  await db.query(
+    "update public.image_assets set unreferenced_at=now()-interval '8 days' where id=$1",
+    [assetId],
+  );
+  assert.equal((await db.query("select * from public.claim_expired_image()")).rows[0].id, assetId);
+  assert.equal((await db.query("select * from public.claim_expired_image()")).rows[0].id, assetId);
+  if (liveStorage) {
+    const { execFileSync } = require("node:child_process");
+    execFileSync(
+      "aws",
+      [
+        "s3api",
+        "delete-object",
+        "--bucket",
+        process.env.BULKMAILER_IMAGE_BUCKET,
+        "--key",
+        "images/" + assetId + ".png",
+        "--profile",
+        "bulkmailer-dev-image-cleanup",
+        "--no-cli-pager",
+      ],
+      { stdio: "ignore" },
+    );
+  }
+  await db.query("select public.finish_expired_image($1)", [assetId]);
+  assert.equal(
+    (await db.query("select * from public.image_assets where id=$1", [assetId])).rows.length,
+    0,
+  );
+  await db.exec("set role anon");
+  await assert.rejects(db.query("select * from public.image_assets"), { code: "42501" });
+  await db.exec("reset role; set role authenticated");
+  await assert.rejects(db.query("select * from public.image_references"), { code: "42501" });
+  await db.exec("reset role");
 });

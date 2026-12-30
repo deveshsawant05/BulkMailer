@@ -8,8 +8,8 @@ type CampaignInput = {
   description?: string;
   template_id?: string;
   gmail_connection_id?: string;
-  subject_template: string;
-  body_template: string;
+  subject_template?: string;
+  body_template?: string;
   status?: string;
   recipients?: string;
 };
@@ -38,7 +38,7 @@ function parseRecipients(recipientsStr?: string) {
 
 export async function createCampaign(input: CampaignInput) {
   try {
-    if (!input.name || !input.subject_template || !input.body_template) {
+    if (!input.name || (!input.template_id && (!input.subject_template || !input.body_template))) {
       return {
         success: false,
         error: "Campaign name, subject, and body are required.",
@@ -50,8 +50,8 @@ export async function createCampaign(input: CampaignInput) {
       description: input.description,
       template_id: input.template_id || null,
       gmail_connection_id: input.gmail_connection_id || null,
-      subject_template: input.subject_template,
-      body_template: input.body_template,
+      subject_template: input.template_id ? undefined : input.subject_template,
+      body_template: input.template_id ? undefined : input.body_template,
       recipients: parseRecipients(input.recipients),
     });
     revalidatePath("/campaigns");

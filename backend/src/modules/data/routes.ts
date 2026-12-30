@@ -1,37 +1,37 @@
-import { json, Router, type Request, type RequestHandler } from "express";
+import { json, raw, Router, type Request, type RequestHandler } from "express";
 import { z } from "zod";
 import { ApiError, parseJsonBody } from "../../middleware/errors.ts";
 import { requireVerifiedUser } from "../auth/require-user.ts";
 import type { VerifyUser } from "../auth/verify-user.ts";
 import { asOwner, type Database, type Query } from "./database.ts";
+import { safeEmail, subject } from "./email-content.ts";
+import {
+  copyTemplateImages,
+  maxImageBytes,
+  uploadImage,
+  type ImageStorage,
+} from "./image-storage.ts";
+import { templateRoutes } from "./template-routes.ts";
 
 const text = z.string().max(1024 * 1024);
 const name = z.string().trim().min(1).max(1024);
 const uuid = z.uuid();
-const templateInput = z.strictObject({
-  name,
-  description: text.optional(),
-  subject_template: text.trim().min(1),
-  body_template: text.min(1),
-});
 const campaignInput = z.strictObject({
   name,
   description: text.optional(),
   template_id: uuid.nullable().optional(),
   gmail_connection_id: uuid.nullable().optional(),
-  subject_template: text.min(1),
+  subject_template: subject.optional(),
   body_template: text.optional(),
   recipients: z.array(z.string().trim().min(1).max(320)).max(10000).optional(),
 });
-const templateColumns =
-  "id, user_id, name, description, subject_template, body_template, created_at, updated_at";
 const campaignColumns =
-  "id, user_id, template_id, gmail_connection_id, name, description, subject_template, body_template, status, recipient_count, sent_count, failed_count, scheduled_at, started_at, finished_at, created_at, updated_at";
+  "id, user_id, template_id, gmail_connection_id, name, description, subject_template, body_template, source_template_name, variable_definitions, status, recipient_count, sent_count, failed_count, scheduled_at, started_at, finished_at, created_at, updated_at";
 const campaignRead = `select ${campaignColumns
   .split(", ")
   .map((column) => `c.${column}`)
-  .join(", ")}, case when t.id is not null then json_build_object('name', t.name)
-  end as templates from public.campaigns c left join public.templates t on t.id = c.template_id`;
+  .join(", ")}, case when coalesce(c.source_template_name,t.name) is not null
+  then json_build_object('name',coalesce(c.source_template_name,t.name)) end as templates from public.campaigns c left join public.templates t on t.id = c.template_id`;
 // Existing template HTML can exceed the generic endpoint parser limit.
 const parsePayload = json({ limit: "2mb", strict: true, inflate: false });
 
@@ -54,7 +54,11 @@ function recentLimit(request: Request) {
   return checked(z.coerce.number().int().min(1).max(100), request.query.limit ?? 5);
 }
 
-export function dataRoutes(database: Database, verifyUser: VerifyUser) {
+export function dataRoutes(
+  database: Database,
+  verifyUser: VerifyUser,
+  imageStorage?: ImageStorage,
+) {
   const router = Router();
   const route =
     (
@@ -67,74 +71,31 @@ export function dataRoutes(database: Database, verifyUser: VerifyUser) {
       response.json({ data });
     };
 
-  router.get(
-    "/templates",
-    route(
-      async (query, owner) =>
-        (
-          await query(
-            `select ${templateColumns} from public.templates where user_id = $1 order by updated_at desc, id`,
-            [owner],
-          )
-        ).rows,
-    ),
-  );
-  router.get(
-    "/templates/:id",
-    route(async (query, owner, request) =>
-      first(
-        (
-          await query(
-            `select ${templateColumns} from public.templates where user_id = $1 and id = $2`,
-            [owner, rowId(request)],
-          )
-        ).rows,
-      ),
-    ),
-  );
-  router.post(
-    "/templates",
-    parsePayload,
-    route(async (query, owner, request) => {
-      const input = checked(templateInput, request.body);
-      const { rows } = await query(
-        `insert into public.templates (user_id, name, description, subject_template, body_template)
-       values ($1, $2, $3, $4, $5) returning ${templateColumns}`,
-        [owner, input.name, input.description ?? "", input.subject_template, input.body_template],
-      );
-      return first(rows);
-    }),
-  );
-  router.put(
-    "/templates/:id",
-    parsePayload,
-    route(async (query, owner, request) => {
-      const input = checked(templateInput, request.body);
-      const { rows } = await query(
-        `update public.templates set name = $3, description = $4, subject_template = $5,
-       body_template = $6 where user_id = $1 and id = $2 returning ${templateColumns}`,
-        [
-          owner,
-          rowId(request),
-          input.name,
-          input.description ?? "",
-          input.subject_template,
-          input.body_template,
-        ],
-      );
-      return first(rows);
-    }),
-  );
-  router.delete(
-    "/templates/:id",
-    route(async (query, owner, request) => {
-      await query("delete from public.templates where user_id = $1 and id = $2", [
-        owner,
-        rowId(request),
-      ]);
-      return null;
-    }),
-  );
+  templateRoutes(router, route, parsePayload, imageStorage?.origin);
+
+  let activeUploads = 0;
+  router.post("/template-images", async (request, response, next) => {
+    const owner = await requireVerifiedUser(request, verifyUser);
+    if (!imageStorage) throw new ApiError("DEPENDENCY_UNAVAILABLE");
+    if (!request.is("application/octet-stream")) throw new ApiError("UNSUPPORTED_MEDIA_TYPE");
+    if (activeUploads >= 3) throw new ApiError("DEPENDENCY_UNAVAILABLE");
+    activeUploads++;
+    raw({ type: "application/octet-stream", limit: maxImageBytes, inflate: false })(
+      request,
+      response,
+      (error?: unknown) => {
+        if (error) {
+          activeUploads--;
+          return next(error);
+        }
+        uploadImage(database, imageStorage, owner, request.body)
+          .then((data) => response.set("Cache-Control", "no-store").json({ data }), next)
+          .finally(() => {
+            activeUploads--;
+          });
+      },
+    );
+  });
 
   router.get(
     "/gmail-senders",
@@ -201,31 +162,110 @@ export function dataRoutes(database: Database, verifyUser: VerifyUser) {
   );
   router.get(
     "/campaigns/:id",
-    route(async (query, owner, request) =>
-      first(
+    route(async (query, owner, request) => {
+      const result = first(
         (await query(`${campaignRead} where c.user_id = $1 and c.id = $2`, [owner, rowId(request)]))
           .rows,
-      ),
-    ),
+      );
+      const value = z.object({ body_template: z.string() }).passthrough().parse(result);
+      return { ...value, body_template: safeEmail(value.body_template) };
+    }),
   );
+  async function sourceTemplate(query: Query, owner: string, id: string) {
+    first(
+      (
+        await query("select id from public.templates where id=$1 and user_id=$2 for share", [
+          id,
+          owner,
+        ])
+      ).rows,
+    );
+    const result = await query(
+      `select name, subject_template, body_template,
+      coalesce((select jsonb_agg(jsonb_build_object('key',v.variable_key,'fallback',v.fallback,'required',v.required)
+        order by v.variable_key) from public.template_variables v where v.template_id=t.id),'[]'::jsonb) as variables
+      from public.templates t where id=$1 and user_id=$2`,
+      [id, owner],
+    );
+    return z
+      .object({
+        name: z.string(),
+        subject_template: subject,
+        body_template: z.string(),
+        variables: z.array(z.unknown()),
+      })
+      .parse(first(result.rows));
+  }
+  async function saveSnapshot(
+    query: Query,
+    owner: string,
+    campaign: string,
+    sourceId: string,
+    source: Awaited<ReturnType<typeof sourceTemplate>>,
+  ) {
+    const result = await query(
+      `update public.campaigns set template_id=$3,subject_template=$4,body_template=$5,
+      source_template_name=$6,variable_definitions=$7 where id=$1 and user_id=$2 and status='DRAFT'
+      returning ${campaignColumns}`,
+      [
+        campaign,
+        owner,
+        sourceId,
+        source.subject_template,
+        safeEmail(source.body_template),
+        source.name,
+        JSON.stringify(source.variables),
+      ],
+    );
+    const saved = first(result.rows);
+    await copyTemplateImages(query, sourceId, "campaign_id", campaign);
+    return saved;
+  }
+
   router.post(
     "/campaigns",
     parsePayload,
-    route(async (query, _owner, request) => {
+    route(async (query, owner, request) => {
       const input = checked(campaignInput, request.body);
+      const source = input.template_id
+        ? await sourceTemplate(query, owner, input.template_id)
+        : null;
       const { rows } = await query(
-        `select ${campaignColumns} from public.create_campaign_draft($1, $2, $3, $4, $5, $6, $7)`,
+        `select ${campaignColumns} from public.create_campaign_draft($1,$2,$3,$4,$5,$6,$7)`,
         [
           input.name,
           input.description ?? "",
           input.template_id ?? null,
           input.gmail_connection_id ?? null,
-          input.subject_template,
-          checked(text.min(1), input.body_template),
+          source?.subject_template ?? checked(subject, input.subject_template),
+          safeEmail(source?.body_template ?? checked(text.min(1), input.body_template)),
           [...new Set(input.recipients ?? [])],
         ],
       );
-      return first(rows);
+      const saved = first(rows);
+      return source && input.template_id
+        ? saveSnapshot(
+            query,
+            owner,
+            z.object({ id: uuid }).parse(saved).id,
+            input.template_id,
+            source,
+          )
+        : saved;
+    }),
+  );
+  router.put(
+    "/campaigns/:id/template",
+    parseJsonBody,
+    route(async (query, owner, request) => {
+      const { template_id } = checked(z.strictObject({ template_id: uuid }), request.body);
+      return saveSnapshot(
+        query,
+        owner,
+        rowId(request),
+        template_id,
+        await sourceTemplate(query, owner, template_id),
+      );
     }),
   );
   router.put(
@@ -236,19 +276,15 @@ export function dataRoutes(database: Database, verifyUser: VerifyUser) {
       const id = rowId(request);
       const recipients = input.recipients && [...new Set(input.recipients)];
       const { rows } = await query(
-        `update public.campaigns set name = $3, description = $4, template_id = $5,
-       subject_template = $6, body_template = coalesce($7, body_template),
-       gmail_connection_id = case when $8 then $9 else gmail_connection_id end,
-       recipient_count = coalesce($10, recipient_count)
-       where user_id = $1 and id = $2 and status = 'DRAFT' returning ${campaignColumns}`,
+        `update public.campaigns set name=$3,description=$4,
+      gmail_connection_id=case when $5 then $6 else gmail_connection_id end,
+      recipient_count=coalesce($7,recipient_count)
+      where user_id=$1 and id=$2 and status='DRAFT' returning ${campaignColumns}`,
         [
           owner,
           id,
           input.name,
           input.description ?? "",
-          input.template_id ?? null,
-          input.subject_template,
-          input.body_template ?? null,
           input.gmail_connection_id !== undefined,
           input.gmail_connection_id ?? null,
           recipients?.length ?? null,
@@ -256,10 +292,10 @@ export function dataRoutes(database: Database, verifyUser: VerifyUser) {
       );
       const saved = first(rows);
       if (recipients) {
-        await query("delete from public.campaign_recipients where campaign_id = $1", [id]);
+        await query("delete from public.campaign_recipients where campaign_id=$1", [id]);
         await query(
-          `insert into public.campaign_recipients (campaign_id, row_index, recipient_email)
-         select $1, position - 1, email from unnest($2::text[]) with ordinality as r(email, position)`,
+          `insert into public.campaign_recipients(campaign_id,row_index,recipient_email)
+        select $1,position-1,email from unnest($2::text[]) with ordinality as r(email,position)`,
           [id, recipients],
         );
       }

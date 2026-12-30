@@ -114,6 +114,118 @@ paths:
       security: [{ SupabaseBearer: [] }]
       responses:
         "200": { description: Data is null. }
+  /api/v1/template-preview:
+    post:
+      security: [{ SupabaseBearer: [] }]
+      summary: Render unsaved email content with validated variable fallbacks.
+      requestBody: { $ref: "#/components/requestBodies/TemplateInput" }
+      responses:
+        "200": { description: Sanitized HTML and a validated subject. }
+        "400": { description: Invalid content or variables. }
+  /api/v1/template-categories:
+    get:
+      security: [{ SupabaseBearer: [] }]
+      summary: List template category slugs and labels.
+      responses:
+        "200": { description: Available categories. }
+  /api/v1/template-library:
+    get:
+      security: [{ SupabaseBearer: [] }]
+      summary: List published shared template originals.
+      responses:
+        "200": { description: Shared template summaries. }
+  /api/v1/templates/{id}/copy:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      security: [{ SupabaseBearer: [] }]
+      summary: Copy an owned or published template into the caller�s personal library.
+      responses:
+        "200": { description: Independent editable copy. }
+        "404": { description: Source unavailable. }
+  /api/v1/templates/{id}/favourite:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [favourite]
+              properties:
+                favourite: { type: boolean }
+      responses:
+        "200": { description: Favourite preference updated. }
+  /api/v1/templates/{id}/examples:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      security: [{ SupabaseBearer: [] }]
+      summary: Render synthetic example values in context.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: Sanitized HTML and validated subject. }
+        "400": { description: Invalid subject or example values. }
+  /api/v1/template-images:
+    post:
+      security: [{ SupabaseBearer: [] }]
+      summary: Upload a publicly deliverable template or signature image through Express.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200": { description: Stable HTTPS delivery URL for a normalized PNG or JPEG. }
+        "400": { description: Invalid image or unsupported dimensions. }
+        "413": { description: Upload exceeds 5 MiB. }
+        "422": { description: Storage would exceed the account�s 50 MiB allowance. }
+        "503": { description: Storage temporarily unavailable. }
+  /api/v1/signatures:
+    get:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Owned reusable signatures. }
+    post:
+      security: [{ SupabaseBearer: [] }]
+      requestBody: { $ref: "#/components/requestBodies/SignatureInput" }
+      responses:
+        "200": { description: Signature created. }
+  /api/v1/signatures/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      security: [{ SupabaseBearer: [] }]
+      requestBody: { $ref: "#/components/requestBodies/SignatureInput" }
+      responses:
+        "200": { description: Signature updated. }
+    delete:
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          { description: Signature deleted. Copies already inserted into templates are retained. }
+  /api/v1/campaigns/{id}/template:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template_id]
+              properties:
+                template_id: { type: string, format: uuid }
+      responses:
+        "200":
+          { description: Draft updated from the selected owned template. Recipients are retained. }
+        "404": { description: Draft or template unavailable. }
   /api/v1/gmail-connections:
     get:
       security: [{ SupabaseBearer: [] }]
@@ -351,6 +463,17 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 5 }
   requestBodies:
+    SignatureInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name, body_html]
+            properties:
+              name: { type: string, maxLength: 160 }
+              body_html: { type: string, maxLength: 25000 }
     EmptyInput:
       required: true
       content:
@@ -363,12 +486,35 @@ components:
           schema:
             type: object
             additionalProperties: false
-            required: [name, subject_template, body_template]
+            required: [name, subject_template]
             properties:
-              name: { type: string, maxLength: 1024 }
-              description: { type: string }
-              subject_template: { type: string }
-              body_template: { type: string }
+              name: { type: string, maxLength: 160 }
+              description: { type: string, maxLength: 1000 }
+              subject_template: { type: string, maxLength: 998 }
+              body_template:
+                {
+                  type: string,
+                  description: Email HTML exported by the Visual editor. Express sanitizes it.,
+                }
+              editor_kind: { enum: [standard, visual], description: Fixed after initial creation. }
+              editor_content:
+                { type: object, description: Standard document tree or Visual design JSON. }
+              category_slug: { type: [string, "null"] }
+              revision:
+                {
+                  type: integer,
+                  minimum: 0,
+                  description: Latest saved revision used for conflict detection.,
+                }
+              variables:
+                type: array
+                maxItems: 100
+                items:
+                  type: object
+                  required: [key, fallback]
+                  properties:
+                    key: { type: string, pattern: "^[A-Za-z][A-Za-z0-9_]{0,63}$" }
+                    fallback: { type: [string, "null"], maxLength: 500 }
     CampaignInput:
       required: true
       content:
@@ -376,14 +522,18 @@ components:
           schema:
             type: object
             additionalProperties: false
-            required: [name, subject_template]
+            required: [name]
             properties:
               name: { type: string, maxLength: 1024 }
               description: { type: string }
               template_id: { type: [string, "null"], format: uuid }
               gmail_connection_id: { type: [string, "null"], format: uuid }
               subject_template: { type: string }
-              body_template: { type: string, description: Required when creating a draft. }
+              body_template:
+                {
+                  type: string,
+                  description: Legacy draft body when no template ID is supplied. Express copies template content when an ID is supplied.,
+                }
               recipients: { type: array, maxItems: 10000, items: { type: string, maxLength: 320 } }
   securitySchemes:
     SupabaseBearer:
