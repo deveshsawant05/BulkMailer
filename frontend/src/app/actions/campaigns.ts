@@ -12,6 +12,7 @@ type CampaignInput = {
   body_template?: string;
   status?: string;
   recipients?: string;
+  recipient_sources?: { contacts: string[]; lists: string[] };
 };
 
 export async function getGmailConnections() {
@@ -30,7 +31,7 @@ export async function getGmailConnections() {
 function parseRecipients(recipientsStr?: string) {
   if (!recipientsStr) return [];
   const emails = recipientsStr
-    .split(",")
+    .split(/[,\r\n]+/)
     .map((email) => email.trim())
     .filter((email) => email.length > 0);
   return [...new Set(emails)];
@@ -53,6 +54,7 @@ export async function createCampaign(input: CampaignInput) {
       subject_template: input.template_id ? undefined : input.subject_template,
       body_template: input.template_id ? undefined : input.body_template,
       recipients: parseRecipients(input.recipients),
+      recipient_sources: input.recipient_sources,
     });
     revalidatePath("/campaigns");
     revalidatePath("/dashboard");

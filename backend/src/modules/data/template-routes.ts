@@ -74,7 +74,7 @@ function serialize(row: unknown, detail: boolean) {
 
 const templateRead = `select t.*, exists(select from public.template_favourites f
   where f.template_id=t.id and f.user_id=$1) as favourite,
-  coalesce((select jsonb_agg(jsonb_build_object('key', v.variable_key, 'fallback', v.fallback) order by v.variable_key)
+  coalesce((select jsonb_agg(jsonb_build_object('key', v.variable_key, 'fallback', v.fallback, 'required', v.required) order by v.variable_key)
     from public.template_variables v where v.template_id=t.id), '[]'::jsonb) as variables
   from public.templates t`;
 
@@ -228,16 +228,16 @@ export function templateRoutes(
           [...fields, kind],
         );
     const savedId = z.object({ id: uuid }).parse(first(result.rows)).id;
-    const keys = new Map(values.variables?.map((variable) => [variable.key, variable.fallback]));
+    const keys = new Map(values.variables?.map((variable) => [variable.key, variable]));
     for (const discovered of variableKeys(values.subject_template, body)) {
-      if (!keys.has(discovered)) keys.set(discovered, null);
+      if (!keys.has(discovered)) keys.set(discovered, { key: discovered, fallback: null });
     }
     if (keys.size > 100) throw new ApiError("VALIDATION_ERROR");
     await query("delete from public.template_variables where template_id=$1", [savedId]);
-    for (const [key, fallback] of keys) {
+    for (const [key, { fallback, required }] of keys) {
       await query(
-        "insert into public.template_variables(template_id,variable_key,fallback) values($1,$2,$3)",
-        [savedId, key, fallback],
+        "insert into public.template_variables(template_id,variable_key,fallback,required) values($1,$2,$3,$4)",
+        [savedId, key, fallback, required ?? true],
       );
     }
     await replaceImageReferences(query, "template_id", savedId, body, assetOrigin);

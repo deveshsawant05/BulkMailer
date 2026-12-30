@@ -238,9 +238,26 @@ paths:
         "200": { description: Owned campaigns in the data array. }
     post:
       security: [{ SupabaseBearer: [] }]
-      requestBody: { $ref: "#/components/requestBodies/CampaignInput" }
+      description: Draft creation also accepts recipient_sources containing contacts and lists UUID arrays. Express resolves them in the draft transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, maxLength: 1024 }
+                description: { type: string }
+                template_id: { type: [string, "null"], format: uuid }
+                gmail_connection_id: { type: [string, "null"], format: uuid }
+                subject_template: { type: string }
+                body_template: { type: string }
+                recipients: { type: array, items: { type: string }, maxItems: 10000 }
+                recipient_sources: { $ref: "#/components/schemas/ContactSources" }
       responses:
-        "200": { description: Atomically created draft in data. }
+        "200": { description: Atomically created draft and recipient snapshots in data. }
   /api/v1/campaigns/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -257,6 +274,508 @@ paths:
       security: [{ SupabaseBearer: [] }]
       responses:
         "200": { description: Data is null. }
+  /api/v1/contacts:
+    get:
+      summary: Search and page through owned contacts
+      description: Query supports search, tag UUID, list UUID, sort asc or desc, page limit 1 to 100 and after email cursor.
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ContactPage" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/contacts/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      summary: Replace values, tags and list memberships on an owned contact
+      description: Requires email, values, tags and lists.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactEdit" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/RecipientIdentifier" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      summary: Delete a reusable contact
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: "null" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/contacts/import:
+    post:
+      summary: Save reviewed contact rows in a transaction
+      description: Requires rows and mode. List is optional. Duplicate included input rows are rejected. Excluded rows are ignored.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactImport" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ContactImportResult" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/contacts/import/validate:
+    post:
+      summary: Identify existing normalized emails from the proposed import
+      description: Requires emails.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                properties: { emails: { type: array, maxItems: 1000, items: { type: string } } },
+              }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { type: string } }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/contacts/export:
+    get:
+      summary: Export formula-safe UTF-8 CSV in the data string
+      description: Accepts search, tag, list and sort filters from the contacts list.
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: string }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/recipients/catalog:
+    get:
+      summary: Read owned fields, lists and tags
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ContactCatalog" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/recipients/parse:
+    post:
+      summary: Parse CSV or tabular text for review
+      description: Requires text and delimiter. Header detection is advisory.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DelimitedInput" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/DelimitedPreview" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/recipients/sources:
+    post:
+      summary: Resolve selected owned contacts and lists with one result per contact
+      description: Requires contacts and lists arrays.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactSources" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/OwnedContact" } }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/recipients/fields:
+    post:
+      summary: Create an owned contact field
+      description: Requires name and key.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactFieldInput" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/RecipientIdentifier" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/recipients/fields/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      summary: Edit an owned contact field
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactFieldInput" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/RecipientIdentifier" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      summary: Delete an owned contact field
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: "null" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/recipients/tags:
+    post:
+      summary: Create an owned contact tag
+      description: Requires name.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactNameInput" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/RecipientIdentifier" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/recipients/tags/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      summary: Edit an owned contact tag
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactNameInput" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/RecipientIdentifier" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      summary: Delete an owned contact tag
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: "null" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/recipients/lists:
+    post:
+      summary: Create an owned recipient list
+      description: Requires name.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactNameInput" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/RecipientIdentifier" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/recipients/lists/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      summary: Edit an owned recipient list
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactNameInput" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/RecipientIdentifier" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      summary: Delete an owned recipient list
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: "null" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/campaigns/{id}/recipients:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      summary: Read the persisted campaign recipient workbook
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/CampaignWorkbook" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    put:
+      summary: Save ordered draft rows with a revision check
+      description: Requires rows, revision and mappings. Row IDs are omitted for new rows. Duplicate primary emails are allowed only on excluded rows.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CampaignRecipientSave" }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/CampaignRecipientSaved" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/campaigns/{id}/recipients/export:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      summary: Export formula-safe campaign CSV
+      description: The blank query parameter defaults to 0. Use 1 to export headers only.
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: string }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/campaigns/{id}/recipient-preview:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      summary: Render one persisted recipient and template snapshot
+      description: Requires recipientId. Output may be null if the subject is invalid.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { recipientId: { type: string, format: uuid } } }
+      responses:
+        "200":
+          description: Authorized result with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/RecipientPreview" }
+        default:
+          description: Validation, authorization, conflict, capacity or dependency error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/v1/dashboard/stats:
     get:
       security: [{ SupabaseBearer: [] }]
@@ -515,6 +1034,7 @@ components:
                   properties:
                     key: { type: string, pattern: "^[A-Za-z][A-Za-z0-9_]{0,63}$" }
                     fallback: { type: [string, "null"], maxLength: 500 }
+                    required: { type: boolean, default: true }
     CampaignInput:
       required: true
       content:
@@ -547,6 +1067,211 @@ components:
         type: string
         format: uuid
   schemas:
+    ContactFields:
+      { type: object, maxProperties: 64, additionalProperties: { type: string, maxLength: 4096 } }
+    RecipientIdentifier: { type: object, properties: { id: { type: string, format: uuid } } }
+    RecipientRow:
+      {
+        type: object,
+        properties:
+          {
+            id: { type: string, format: uuid },
+            email: { type: string, maxLength: 320 },
+            values: { $ref: "#/components/schemas/ContactFields" },
+            included: { type: boolean },
+          },
+      }
+    OwnedContact:
+      {
+        type: object,
+        properties:
+          {
+            id: { type: string, format: uuid },
+            email: { type: string },
+            values: { $ref: "#/components/schemas/ContactFields" },
+            tags: { type: array, items: { type: string, format: uuid } },
+            lists: { type: array, items: { type: string, format: uuid } },
+          },
+      }
+    ContactEdit:
+      {
+        type: object,
+        properties:
+          {
+            email: { type: string },
+            values: { $ref: "#/components/schemas/ContactFields" },
+            tags: { type: array, maxItems: 1000, items: { type: string, format: uuid } },
+            lists: { type: array, maxItems: 1000, items: { type: string, format: uuid } },
+          },
+      }
+    ContactPage:
+      {
+        type: object,
+        properties:
+          {
+            rows: { type: array, items: { $ref: "#/components/schemas/OwnedContact" } },
+            next: { type: [string, "null"] },
+          },
+      }
+    ContactCatalog:
+      {
+        type: object,
+        properties:
+          {
+            fields:
+              {
+                type: array,
+                items:
+                  {
+                    type: object,
+                    properties:
+                      {
+                        id: { type: string, format: uuid },
+                        key: { type: string },
+                        name: { type: string },
+                      },
+                  },
+              },
+            tags:
+              {
+                type: array,
+                items:
+                  {
+                    type: object,
+                    properties: { id: { type: string, format: uuid }, name: { type: string } },
+                  },
+              },
+            lists:
+              {
+                type: array,
+                items:
+                  {
+                    type: object,
+                    properties: { id: { type: string, format: uuid }, name: { type: string } },
+                  },
+              },
+          },
+      }
+    ContactSources:
+      {
+        type: object,
+        properties:
+          {
+            contacts: { type: array, maxItems: 1000, items: { type: string, format: uuid } },
+            lists: { type: array, maxItems: 1000, items: { type: string, format: uuid } },
+          },
+      }
+    ContactImport:
+      {
+        type: object,
+        properties:
+          {
+            rows:
+              { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/RecipientRow" } },
+            mode: { enum: [skip, update] },
+            list: { type: string, format: uuid },
+          },
+      }
+    ContactImportResult:
+      {
+        type: object,
+        properties:
+          {
+            created: { type: integer },
+            updated: { type: integer },
+            skipped: { type: integer },
+            excluded: { type: integer },
+          },
+      }
+    ContactFieldInput:
+      {
+        type: object,
+        properties:
+          {
+            name: { type: string, minLength: 1, maxLength: 120 },
+            key: { type: string, pattern: "^[A-Za-z][A-Za-z0-9_]{0,63}$" },
+          },
+      }
+    ContactNameInput:
+      { type: object, properties: { name: { type: string, minLength: 1, maxLength: 120 } } }
+    DelimitedInput:
+      {
+        type: object,
+        properties:
+          {
+            text: { type: string, description: UTF-8 data up to 512 KiB. },
+            delimiter: { enum: [",", "\t"] },
+          },
+      }
+    DelimitedPreview:
+      {
+        type: object,
+        properties:
+          {
+            rows: { type: array, items: { type: array, items: { type: string } } },
+            width: { type: integer },
+            suggestsHeader: { type: boolean },
+          },
+      }
+    CampaignWorkbook:
+      {
+        type: object,
+        properties:
+          {
+            rows: { type: array, items: { $ref: "#/components/schemas/RecipientRow" } },
+            revision: { type: integer },
+            mappings: { type: object, additionalProperties: { type: string } },
+            editable: { type: boolean },
+            variables:
+              {
+                type: array,
+                items:
+                  {
+                    type: object,
+                    properties:
+                      {
+                        key: { type: string },
+                        required: { type: boolean },
+                        fallback: { type: [string, "null"] },
+                      },
+                  },
+              },
+          },
+      }
+    CampaignRecipientSave:
+      {
+        type: object,
+        properties:
+          {
+            rows:
+              { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/RecipientRow" } },
+            revision: { type: integer },
+            mappings: { type: object, additionalProperties: { type: string } },
+          },
+      }
+    CampaignRecipientSaved:
+      {
+        type: object,
+        properties:
+          {
+            rows: { type: array, items: { $ref: "#/components/schemas/RecipientRow" } },
+            revision: { type: integer },
+          },
+      }
+    RecipientPreview:
+      {
+        type: object,
+        properties:
+          {
+            output:
+              {
+                type: [object, "null"],
+                properties: { subject: { type: string }, html: { type: string } },
+              },
+            missing: { type: array, items: { type: string } },
+            issues: { type: array, items: { type: string } },
+          },
+      }
     Error:
       type: object
       required: [error, requestId]
@@ -559,6 +1284,12 @@ components:
               type: string
               enum:
                 - VALIDATION_ERROR
+                - SAVE_CONFLICT
+                - IMAGE_QUOTA
+                - INVALID_RECIPIENT
+                - INVALID_RECIPIENT_FILE
+                - RECIPIENT_CONFLICT
+                - RECIPIENT_STALE
                 - UNAUTHENTICATED
                 - FORBIDDEN
                 - NOT_FOUND

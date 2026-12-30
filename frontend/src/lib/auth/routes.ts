@@ -4,6 +4,7 @@ const AUTH_DESTINATIONS = new Set([
   DEFAULT_AUTH_DESTINATION,
   "/dashboard/analytics",
   "/settings",
+  "/recipients",
   "/templates",
   "/templates/new",
   "/campaigns",

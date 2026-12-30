@@ -5,6 +5,10 @@ import Sidebar from "@/components/global/sidebar";
 import { getTemplateChoices } from "@/app/actions/templates";
 import { CampaignTemplate } from "@/components/templates/campaign-template";
 import "../../templates/template-workspace.css";
+import { CampaignWorkbook } from "@/components/recipients/campaign-workbook";
+import { getCampaignWorkbook, getRecipientCatalog } from "@/app/actions/recipients";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import "../../recipients/recipients.css";
 import { getCampaignById } from "@/app/actions/campaigns";
 
 const statusStyles = {
@@ -26,15 +30,20 @@ export default async function CampaignDetailsPage({ params }) {
   const { campaignId } = await params;
   const { data: campaign } = await getCampaignById(campaignId);
   const status = campaign?.status ?? "DRAFT";
-  const choices = campaign && status === "DRAFT" ? (await getTemplateChoices()).data : [];
+  const [choices, recipientData, catalog] = await Promise.all([
+    campaign && status === "DRAFT" ? getTemplateChoices() : null,
+    campaign ? getCampaignWorkbook(campaign.id) : null,
+    campaign && status === "DRAFT" ? getRecipientCatalog() : null,
+  ]);
 
   return (
     <Sidebar>
       <main className="flex min-h-screen flex-1 flex-col bg-[#f8f9fc] dark:bg-zinc-950">
-        <div className="flex shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-6 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-zinc-200 bg-white px-3 py-3 sm:px-6 dark:border-zinc-800 dark:bg-zinc-900">
+          <SidebarTrigger className="md:hidden shrink-0" aria-label="Open navigation" />
           <Link
             href="/campaigns"
-            className="flex items-center gap-2 text-sm font-medium text-zinc-500 transition-colors hover:text-blue-600 dark:text-zinc-400 dark:hover:text-blue-400"
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-medium text-zinc-500 transition-colors hover:text-blue-600 dark:text-zinc-400 dark:hover:text-blue-400"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Campaigns
@@ -54,9 +63,9 @@ export default async function CampaignDetailsPage({ params }) {
           )}
         </div>
 
-        <div className="mx-auto w-full max-w-5xl px-6 py-8">
+        <div className="mx-auto w-full max-w-5xl px-2 py-4 sm:px-6 sm:py-8">
           {campaign ? (
-            <section className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+            <section className="rounded-2xl border border-zinc-200 bg-white p-3 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
               {campaign.description && (
                 <p className="mb-5 whitespace-pre-wrap text-sm">{campaign.description}</p>
               )}
@@ -71,12 +80,19 @@ export default async function CampaignDetailsPage({ params }) {
                     <dd className="mt-1 break-words text-sm">{campaign.templates.name}</dd>
                   </div>
                 )}
-                <div>
-                  <dt className="text-xs font-semibold text-zinc-500">Recipients</dt>
-                  <dd className="mt-1 text-sm">{campaign.recipient_count ?? 0}</dd>
-                </div>
               </dl>
-              <CampaignTemplate campaign={campaign} choices={choices} />
+              <CampaignTemplate campaign={campaign} choices={choices?.data ?? []} />
+              {catalog?.error && <p role="alert">{catalog.error}</p>}
+              {recipientData?.data ? (
+                <CampaignWorkbook
+                  campaignId={campaign.id}
+                  workbook={recipientData.data}
+                  lists={catalog?.data?.lists ?? []}
+                  templateVersion={campaign.updated_at}
+                />
+              ) : (
+                <p role="alert">{recipientData?.error}</p>
+              )}
             </section>
           ) : (
             <p className="text-center text-sm text-red-500">Campaign not found.</p>

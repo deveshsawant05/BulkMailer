@@ -44,6 +44,12 @@ export default async function CampaignsPage() {
               <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 Start a new campaign
               </h2>
+              <Link
+                className="text-sm font-semibold text-primary hover:underline"
+                href="/recipients"
+              >
+                Manage recipients
+              </Link>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">

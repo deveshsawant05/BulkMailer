@@ -28,7 +28,15 @@ const template = z.object({
   editor_content: z.record(z.string(), z.unknown()).nullable().optional(),
   revision: z.number().optional(),
   favourite: z.boolean().optional(),
-  variables: z.array(z.object({ key: z.string(), fallback: z.string().nullable() })).optional(),
+  variables: z
+    .array(
+      z.object({
+        key: z.string(),
+        fallback: z.string().nullable(),
+        required: z.boolean().optional(),
+      }),
+    )
+    .optional(),
   name: z.string(),
   description: z.string().nullable(),
   subject_template: z.string(),
@@ -110,14 +118,33 @@ async function persistenceFetch(path: string, method: string, body?: unknown) {
     throw new Error("Application data is temporarily unavailable.");
   });
   if (!response.ok) {
-    await response.body?.cancel();
+    if (response.status !== 409 && response.status !== 400) await response.body?.cancel();
     if (response.status === 401) throw new Error("Sign in to continue.");
     if (response.status === 403) throw new Error("Access to this data is restricted.");
     if (response.status === 404) throw new Error("The requested item was not found.");
-    if (response.status === 409)
-      throw new Error("This template changed in another editor. Your changes are still here.");
+    if (response.status === 409 || response.status === 400) {
+      const error = z
+        .object({ error: z.object({ code: z.string() }) })
+        .safeParse(await response.json().catch(() => null));
+      switch (error.data?.error.code) {
+        case "RECIPIENT_CONFLICT":
+          throw new Error("Resolve the duplicate recipient or field before saving.");
+        case "RECIPIENT_STALE":
+          throw new Error("Recipients changed in another tab. Reload before saving.");
+        case "INVALID_RECIPIENT":
+          throw new Error("Correct or exclude invalid email addresses.");
+        case "INVALID_RECIPIENT_FILE":
+          throw new Error("Check CSV quoting, delimiters and cell sizes.");
+        case "SAVE_CONFLICT":
+          throw new Error("This template changed in another editor. Your changes are still here.");
+      }
+      throw new Error("Check the supplied data.");
+    }
     if (response.status === 422) throw new Error("You have reached your 50 MiB image allowance.");
-    if (response.status === 400) throw new Error("Check the supplied data.");
+    if (response.status === 413)
+      throw new Error(
+        "This batch exceeds the processing limit. Use a smaller batch or narrower filter.",
+      );
     throw new Error("Application data is temporarily unavailable.");
   }
   return response;

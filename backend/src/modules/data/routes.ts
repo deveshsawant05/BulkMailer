@@ -11,6 +11,9 @@ import {
   uploadImage,
   type ImageStorage,
 } from "./image-storage.ts";
+import { lockContacts, selectContactSources, sourcesSchema } from "./contact-store.ts";
+import { contactRoutes } from "./contact-routes.ts";
+import { campaignRecipientRoutes, legacyEmails } from "./campaign-recipients.ts";
 import { templateRoutes } from "./template-routes.ts";
 
 const text = z.string().max(1024 * 1024);
@@ -25,6 +28,7 @@ const campaignInput = z.strictObject({
   body_template: text.optional(),
   recipients: z.array(z.string().trim().min(1).max(320)).max(10000).optional(),
 });
+const campaignCreate = campaignInput.extend({ recipient_sources: sourcesSchema.optional() });
 const campaignColumns =
   "id, user_id, template_id, gmail_connection_id, name, description, subject_template, body_template, source_template_name, variable_definitions, status, recipient_count, sent_count, failed_count, scheduled_at, started_at, finished_at, created_at, updated_at";
 const campaignRead = `select ${campaignColumns
@@ -54,24 +58,26 @@ function recentLimit(request: Request) {
   return checked(z.coerce.number().int().min(1).max(100), request.query.limit ?? 5);
 }
 
+export type OwnerRoute = (
+  operation: (query: Query, userId: string, request: Request) => Promise<unknown>,
+) => RequestHandler;
+
 export function dataRoutes(
   database: Database,
   verifyUser: VerifyUser,
   imageStorage?: ImageStorage,
 ) {
   const router = Router();
-  const route =
-    (
-      operation: (query: Query, userId: string, request: Request) => Promise<unknown>,
-    ): RequestHandler =>
-    async (request, response) => {
-      response.setHeader("Cache-Control", "no-store");
-      const userId = await requireVerifiedUser(request, verifyUser);
-      const data = await asOwner(database, userId, (query) => operation(query, userId, request));
-      response.json({ data });
-    };
+  const route: OwnerRoute = (operation) => async (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    const userId = await requireVerifiedUser(request, verifyUser);
+    const data = await asOwner(database, userId, (query) => operation(query, userId, request));
+    response.json({ data });
+  };
 
   templateRoutes(router, route, parsePayload, imageStorage?.origin);
+  contactRoutes(router, route, parsePayload);
+  campaignRecipientRoutes(router, route, parsePayload);
 
   let activeUploads = 0;
   router.post("/template-images", async (request, response, next) => {
@@ -226,7 +232,15 @@ export function dataRoutes(
     "/campaigns",
     parsePayload,
     route(async (query, owner, request) => {
-      const input = checked(campaignInput, request.body);
+      const input = checked(campaignCreate, request.body);
+      if (input.recipient_sources) await lockContacts(query, owner);
+      const selected = input.recipient_sources
+        ? await selectContactSources(query, owner, input.recipient_sources)
+        : [];
+      const emails = legacyEmails([
+        ...(input.recipients ?? []),
+        ...selected.map(({ email }) => email),
+      ]);
       const source = input.template_id
         ? await sourceTemplate(query, owner, input.template_id)
         : null;
@@ -239,10 +253,20 @@ export function dataRoutes(
           input.gmail_connection_id ?? null,
           source?.subject_template ?? checked(subject, input.subject_template),
           safeEmail(source?.body_template ?? checked(text.min(1), input.body_template)),
-          [...new Set(input.recipients ?? [])],
+          emails,
         ],
       );
       const saved = first(rows);
+      if (selected.length)
+        await query(
+          `update public.campaign_recipients r set variables=input.data
+        from jsonb_to_recordset($2::jsonb) as input(email text,data jsonb)
+        where r.campaign_id=$1 and r.recipient_email=input.email`,
+          [
+            z.object({ id: uuid }).parse(saved).id,
+            JSON.stringify(selected.map(({ email, values }) => ({ email, data: values }))),
+          ],
+        );
       return source && input.template_id
         ? saveSnapshot(
             query,
@@ -274,12 +298,18 @@ export function dataRoutes(
     route(async (query, owner, request) => {
       const input = checked(campaignInput, request.body);
       const id = rowId(request);
-      const recipients = input.recipients && [...new Set(input.recipients)];
+      const recipients = input.recipients && legacyEmails(input.recipients);
       const { rows } = await query(
         `update public.campaigns set name=$3,description=$4,
       gmail_connection_id=case when $5 then $6 else gmail_connection_id end,
-      recipient_count=coalesce($7,recipient_count)
-      where user_id=$1 and id=$2 and status='DRAFT' returning ${campaignColumns}`,
+      recipient_count=coalesce($7,recipient_count),
+      recipient_revision=recipient_revision+case when $7::int is null then 0 else 1 end
+      where user_id=$1 and id=$2 and status='DRAFT' and (
+        $7::int is null or (recipient_mappings='{}'::jsonb and not exists (
+          select 1 from public.campaign_recipients r where r.campaign_id=$2
+          and (r.variables<>'{}'::jsonb or not r.included or cardinality(r.cc)>0 or cardinality(r.bcc)>0)
+        ))
+      ) returning ${campaignColumns}`,
         [
           owner,
           id,
@@ -305,10 +335,10 @@ export function dataRoutes(
   router.delete(
     "/campaigns/:id",
     route(async (query, owner, request) => {
-      await query("delete from public.campaigns where user_id = $1 and id = $2", [
-        owner,
-        rowId(request),
-      ]);
+      await query(
+        "delete from public.campaigns where user_id = $1 and id = $2 and status = 'DRAFT'",
+        [owner, rowId(request)],
+      );
       return null;
     }),
   );

@@ -8,6 +8,22 @@ const apiErrors = {
   FORBIDDEN: { status: 403, message: "Verify your email to use this resource." },
   NOT_FOUND: { status: 404, message: "Resource not found." },
   SAVE_CONFLICT: { status: 409, message: "This template changed in another session." },
+  RECIPIENT_CONFLICT: {
+    status: 409,
+    message: "Resolve the duplicate recipient or field before saving.",
+  },
+  RECIPIENT_STALE: {
+    status: 409,
+    message: "Recipients changed in another tab. Reload before saving.",
+  },
+  INVALID_RECIPIENT: {
+    status: 400,
+    message: "Correct or exclude invalid recipient email addresses.",
+  },
+  INVALID_RECIPIENT_FILE: {
+    status: 400,
+    message: "The delimited file is empty, malformed, or contains an unsupported cell.",
+  },
   IMAGE_QUOTA: { status: 422, message: "Image storage allowance exceeded." },
   PAYLOAD_TOO_LARGE: { status: 413, message: "Request body is too large." },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, message: "Unsupported request body encoding." },

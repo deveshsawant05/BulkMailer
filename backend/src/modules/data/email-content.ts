@@ -15,6 +15,7 @@ export const definitions = z
   .array(
     z.strictObject({
       key: z.string().regex(key),
+      required: z.boolean().optional(),
       fallback: z
         .string()
         .max(500)
@@ -197,7 +198,12 @@ export function variableKeys(subjectLine: string, html: string) {
   ];
 }
 
-export function renderExamples(html: string, subjectLine: string, values: Record<string, string>) {
+export function renderExamples(
+  html: string,
+  subjectLine: string,
+  values: Record<string, string>,
+  invalidUrl?: () => void,
+) {
   const replaceText = (text: string) =>
     text.replaceAll(tokens, (token, name: string) =>
       Object.hasOwn(values, name) ? escapeHtml(values[name]!) : token,
@@ -210,7 +216,13 @@ export function renderExamples(html: string, subjectLine: string, values: Record
         : value.replaceAll(tokens, (token, name: string) =>
             Object.hasOwn(values, name) ? encodeURIComponent(values[name]!) : token,
           );
-    return emailUrl(result, image) ? result : "";
+    if (emailUrl(result, image)) return result;
+    if (
+      result &&
+      Array.from(value.matchAll(tokens)).some((match) => Object.hasOwn(values, match[1]!))
+    )
+      invalidUrl?.();
+    return "";
   };
   const resolved =
     responsiveCss(html) +
@@ -232,7 +244,8 @@ export function renderExamples(html: string, subjectLine: string, values: Record
   const renderedSubject = subjectLine.replaceAll(tokens, (token, name: string) =>
     Object.hasOwn(values, name) ? values[name]! : token,
   );
-  if (!subject.safeParse(renderedSubject).success) throw new ApiError("VALIDATION_ERROR");
+  if (/[\p{Cc}\p{Cf}]/u.test(renderedSubject) || !subject.safeParse(renderedSubject).success)
+    throw new ApiError("VALIDATION_ERROR");
   return { html: safeEmail(resolved), subject: renderedSubject };
 }
 

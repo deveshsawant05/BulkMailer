@@ -14,7 +14,7 @@ import { cleanPaste, imageUrl, StandardEditor, type EditorHandle } from "./stand
 import { VisualEditor } from "./visual-editor";
 
 type Signature = { id: string; name: string; body_html: string };
-type Variables = { key: string; fallback: string | null }[];
+type Variables = { key: string; fallback: string | null; required?: boolean }[];
 const blankSignature = { name: "", body_html: "" };
 const validVariable = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const escape = (text: string) =>
@@ -461,11 +461,36 @@ export function TemplateEditor({
                   onChange={(e) => {
                     setDefinitions([
                       ...definitions.filter((entry) => entry.key !== selected),
-                      { key: selected, fallback: e.target.value || null },
+                      {
+                        key: selected,
+                        fallback: e.target.value || null,
+                        required: definitions.find((entry) => entry.key === selected)?.required,
+                      },
                     ]);
                     change();
                   }}
                 />
+              </label>
+            )}
+            {selected && (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={definitions.find((entry) => entry.key === selected)?.required ?? true}
+                  onChange={(event) => {
+                    const entry = definitions.find((item) => item.key === selected);
+                    setDefinitions([
+                      ...definitions.filter((item) => item.key !== selected),
+                      {
+                        key: selected,
+                        fallback: entry?.fallback ?? null,
+                        required: event.target.checked,
+                      },
+                    ]);
+                    change();
+                  }}
+                />
+                Required recipient value
               </label>
             )}
             <div className="mail-actions">

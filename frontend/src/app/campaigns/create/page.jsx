@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { use, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Save, Mail, Users, Sparkles, Plug } from "lucide-react";
@@ -13,8 +13,12 @@ import LoadingPage from "@/components/global/loading-page";
 import { createCampaign, getGmailConnections } from "@/app/actions/campaigns";
 import { getTemplateChoices } from "@/app/actions/templates";
 
-export default function CreateCampaignPage() {
+export default function CreateCampaignPage({ searchParams }) {
   const router = useRouter();
+  const params = use(searchParams);
+  const selectedContacts = typeof params.contacts === "string" ? params.contacts.split(",") : [];
+  const selectedLists = typeof params.list === "string" ? [params.list] : [];
+  const hasSelection = selectedContacts.length + selectedLists.length > 0;
   const { loading, user } = useCheckSession();
 
   const [isSaving, setIsSaving] = useState(false);
@@ -85,12 +89,17 @@ export default function CreateCampaignPage() {
         template_id: templateId || undefined,
         gmail_connection_id: gmailConnectionId,
         recipients,
+        recipient_sources: hasSelection
+          ? { contacts: selectedContacts, lists: selectedLists }
+          : undefined,
       });
 
       if (!result.success) {
         setError(result.error);
       } else {
-        router.push("/campaigns");
+        router.push(
+          hasSelection || !recipients.trim() ? `/campaigns/${result.data.id}` : "/campaigns",
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create campaign.");
@@ -253,6 +262,12 @@ export default function CreateCampaignPage() {
               </span>
             </div>
             <div className="p-5 flex flex-col gap-3">
+              {hasSelection && (
+                <p className="text-sm">
+                  Saved sources selected. Their current values will be copied when you save the
+                  draft.
+                </p>
+              )}
               <textarea
                 value={recipients}
                 onChange={(e) => setRecipients(e.target.value)}
@@ -260,7 +275,8 @@ export default function CreateCampaignPage() {
                 className="min-h-[120px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800/50 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:border-blue-400 text-sm resize-y"
               />
               <p className="text-[11px] text-zinc-500">
-                Enter a comma-separated list of email addresses.
+                Enter addresses separated by commas or line breaks. For CSV, lists and
+                personalization, open the saved draft.
               </p>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdir, readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
@@ -40,6 +41,19 @@ let previewFixture;
 let templateWrites = [];
 let rejectSave = false;
 let next;
+let savedRows = [];
+let revision = 0;
+let savedContacts = [];
+const fixtureCatalog = {
+  fields: [{ id: templateId, name: "Postal code", key: "postal" }],
+  tags: [],
+  lists: [{ id: senderId, name: "Fixture list" }],
+};
+async function jsonBody(request) {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  return JSON.parse(body);
+}
 
 test.beforeAll(async () => {
   app = await sandbox();
@@ -75,7 +89,67 @@ test.beforeAll(async () => {
     }
     if (req.url === "/api/v1/templates/" + templateId)
       return res.end(JSON.stringify({ data: previewFixture ?? savedTemplate ?? template }));
+    if (req.url.startsWith("/api/v1/contacts?"))
+      return res.end(JSON.stringify({ data: { rows: savedContacts, next: null } }));
     switch (req.url) {
+      case "/api/v1/me":
+        data = { id: owner };
+        break;
+      case "/api/v1/recipients/catalog":
+        data = fixtureCatalog;
+        break;
+      case "/api/v1/recipients/parse":
+        data = {
+          rows: [
+            ["Email", "postal"],
+            ["invalid", "00001"],
+            ["csv@example.test", "00025"],
+          ],
+          width: 2,
+          suggestsHeader: true,
+        };
+        break;
+      case "/api/v1/contacts/import": {
+        const { rows } = await jsonBody(req);
+        savedContacts = rows
+          .filter(({ included }) => included)
+          .map(({ email, values }) => ({ id: randomUUID(), email, values, tags: [], lists: [] }));
+        data = {
+          created: savedContacts.length,
+          updated: 0,
+          skipped: 0,
+          excluded: rows.length - savedContacts.length,
+        };
+        break;
+      }
+      case "/api/v1/campaigns/" + senderId + "/recipients":
+        if (req.method === "PUT") {
+          const { rows } = await jsonBody(req);
+          savedRows = rows.map((row) => ({ ...row, id: row.id ?? randomUUID() }));
+          revision++;
+        }
+        data = {
+          rows: savedRows,
+          revision,
+          mappings: {},
+          editable: true,
+          variables: [{ key: "postal", fallback: null, required: true }],
+        };
+        break;
+      case "/api/v1/campaigns/" + senderId + "/recipient-preview": {
+        const { recipientId } = await jsonBody(req);
+        const row = savedRows.find(({ id }) => id === recipientId);
+        if (!row) return res.writeHead(404).end("{}");
+        data = {
+          output: {
+            subject: "Postal " + row.values.postal,
+            html: "<p>Postal " + row.values.postal + "</p>",
+          },
+          missing: [],
+          issues: [],
+        };
+        break;
+      }
       case "/api/v1/template-preview": {
         let payload = "";
         for await (const chunk of req) payload += chunk;
@@ -277,6 +351,74 @@ test("campaign draft saves from the standard form without a sender", async ({ pa
   await expect(page).toHaveURL(origin + "/campaigns");
   expect(draft.gmail_connection_id).toBeNull();
   expect(draft.recipients).toEqual(["first@example.test"]);
+});
+
+test("contacts import preview, exclusions and workspace at desktop and mobile widths", async ({
+  page,
+  context,
+}) => {
+  await mkdir(".test-work/phase-7", { recursive: true });
+  await signIn(context);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin + "/recipients");
+  await expect(page.getByRole("heading", { name: "Recipients", exact: true })).toBeVisible();
+  await page.locator("summary").filter({ hasText: "Paste rows or import CSV" }).click();
+  await expect(page.getByLabel("Upload UTF-8 CSV")).toBeEnabled();
+  await page.getByLabel("Upload UTF-8 CSV").setInputFiles({
+    name: "phase-7.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Email,postal\ninvalid,00001\ncsv@example.test,00025"),
+  });
+  await expect(page.getByRole("region", { name: "Column mapping" })).toBeVisible();
+  await page.getByRole("button", { name: "Add to review" }).click();
+  await expect(page.getByText("Invalid email", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save contacts" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: "Include row 1" }).uncheck();
+  await page.getByRole("button", { name: "Save contacts" }).click();
+  await expect(page.getByText("Created 1, updated 0, skipped 0, excluded 1.")).toBeVisible();
+  await page.getByRole("button", { name: "csv@example.test" }).click();
+  await expect(page.getByRole("textbox", { name: "Postal code", exact: true })).toHaveValue(
+    "00025",
+  );
+  await page.screenshot({ path: ".test-work/phase-7/contacts-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: ".test-work/phase-7/contacts-mobile.png" });
+});
+
+test("campaign spreadsheet edits by keyboard, autosaves and opens a sandboxed recipient preview", async ({
+  page,
+  context,
+}) => {
+  await mkdir(".test-work/phase-7", { recursive: true });
+  await signIn(context);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin + "/campaigns/" + senderId);
+  await page.getByRole("button", { name: "Add row" }).click();
+  const email = page.getByLabel("Email for row 1");
+  await email.fill("preview@example.test");
+  await email.press("Alt+ArrowRight");
+  const postal = page.getByLabel("postal for row 1");
+  await expect(postal).toBeFocused();
+  await postal.fill("00077");
+  await expect(page.getByRole("status").filter({ hasText: "Recipients saved" })).toBeVisible();
+  await page
+    .getByLabel("Preview recipient", { exact: true })
+    .selectOption({ label: "preview@example.test" });
+  await expect(page.getByText("Subject Postal 00077", { exact: true })).toBeVisible();
+  await expect(page.locator('iframe[title="Personalized email body"]')).toHaveAttribute(
+    "sandbox",
+    "",
+  );
+  await expect(
+    page.frameLocator('iframe[title="Personalized email body"]').getByText("Postal 00077"),
+  ).toBeVisible();
+  await page.locator('iframe[title="Personalized email body"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: ".test-work/phase-7/campaign-desktop.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.locator('iframe[title="Personalized email body"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: ".test-work/phase-7/campaign-mobile.png", fullPage: true });
 });
 
 test("template editor saves current content and reopens the saved template at both widths", async ({
