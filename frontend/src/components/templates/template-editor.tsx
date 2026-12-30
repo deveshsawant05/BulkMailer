@@ -262,8 +262,9 @@ export function TemplateEditor({
     try {
       const data = await editor.current?.capture();
       if (!data) return;
-      const html = cleanPaste(data.html);
-      const nodes = new DOMParser().parseFromString(html, "text/html").querySelectorAll("img");
+      const fragment = document.createElement("template");
+      fragment.innerHTML = cleanPaste(data.html);
+      const nodes = fragment.content.querySelectorAll("img");
       setVisualImages(
         Array.from(nodes, (image) => ({
           url: image.getAttribute("src") ?? "",

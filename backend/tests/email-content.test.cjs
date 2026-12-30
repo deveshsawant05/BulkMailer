@@ -39,15 +39,18 @@ test("editable document attributes preserve supported formatting and reject extr
 
 test("contextual examples preserve structure, encode URL segments and reject header controls", () => {
   const html =
-    '<p>{{first}}</p><a href="https://example.invalid/{{segment}}">Go</a><img src="{{image}}" alt="Photo">';
+    '<p>{{first}}</p><a href="https://example.invalid/{{segment}}">Go</a>' +
+    '<a href="{{destination}}">Destination</a><img src="{{image}}" alt="Photo">';
   const result = renderExamples(html, "Hello {{first}}", {
     first: "<strong>example</strong>",
     segment: "a/b?c",
+    destination: "data:text/html,fixture",
     image: "javascript:void(0)",
   });
   assert.match(result.html, /&lt;strong&gt;/);
   assert.match(result.html, /a%2Fb%3Fc/);
   assert.doesNotMatch(result.html, /javascript|<strong>/);
+  assert.match(result.html, /<a>Destination<\/a>/);
   assert.throws(() => renderExamples(html, "Hello {{first}}", { first: "Fixture\r\nBcc" }));
 });
 

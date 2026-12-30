@@ -8,7 +8,7 @@
 | 3 | Authentication and authorization across the frontend/backend boundary. |
 | 4 | Database and data security after identity and ownership contracts are established. |
 | 5 | Sender management and Gmail integration. Development acceptance complete. [Phase 5 evidence and release gates](phases/phase-5-completion.md) |
-| 6 | Templates and editors, including safe preview handling and template integration with existing campaign drafts. Owner approved implementation, including S3 for persistent email images. |
+| 6 | Templates and editors, safe previews, campaign snapshots and managed S3 images. Development acceptance complete. [Phase 6 evidence and release gates](phases/phase-6-completion.md) |
 | 7 | Recipients and personalization using template and input contracts. |
 | 8 | Attachment management and ownership. |
 | 9 | Campaign management using sender, template, recipient, and attachment functionality. |

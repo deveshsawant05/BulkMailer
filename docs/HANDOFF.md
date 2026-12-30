@@ -14,6 +14,4 @@ Development Supabase has migration `20261229000600`. The approved Phase 6 work a
 
 AWS S3 is the standard object store. Development email images use `bulkmailer-dev-email-images-p6-5a934c` in Sydney and `dy7npubbzvpxh.cloudfront.net` with OAC restricted to `images/*`. Local Express uses the scoped writer profile. Keep the provider CA for restricted PostgreSQL connections. [Storage setup and lifecycle](ARCHITECTURE.md#object-storage), [Phase 6 verification](TESTING.md#phase-6-acceptance), [security register](SECURITY_FINDINGS.md)
 
-The comprehensive authenticated redesign remains deferred. Preserve existing owner work on the shell when resuming this branch.
-
-Phase 6 acceptance remains open for the existing Settings drawer regression and the remaining preview and quota coverage. The local Phase 6 implementation checkpoint is `16b44db`.
+Phase 6 development acceptance is complete. The main hardening checkpoint is `b0b2afb`. See the [completion report](phases/phase-6-completion.md) for SEC-002, real PostgreSQL quota and cleanup evidence, the Settings drawer correction, working-tree exceptions and release requirements. The comprehensive authenticated redesign remains deferred. Preserve the uncommitted owner shell and capture files. Phase 7 requires separate implementation authorization.

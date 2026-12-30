@@ -355,6 +355,7 @@ test("personal and shared HTML stays isolated in thumbnails, previews and source
     '<img src="' + external + '" alt="External fixture">',
     '<div style="background-image:url(' + external + ')">CSS fixture</div>',
     '<iframe src="' + external + '"></iframe>',
+    '<meta http-equiv="refresh" content="0;url=' + external + '">',
     '<form action="' + external + '"><button>Fixture form</button></form>',
   ].join("");
   previewFixture = { ...template, name: "Personal fixture", body_template: html };
@@ -397,6 +398,10 @@ test("personal and shared HTML stays isolated in thumbnails, previews and source
           return denied(() => child.parent.document) && denied(() => child.localStorage);
         });
       expect(isolated).toBe(true);
+      await preview
+        .contentFrame()
+        .locator("form")
+        .evaluate((form) => form.requestSubmit());
       await page.getByRole("button", { name: "HTML source" }).click();
       const source = page.getByRole("textbox", { name: "Rendered HTML source" });
       await expect(source).toHaveValue(html);
@@ -438,6 +443,15 @@ test("live visual editor authors editable image metadata and variable content", 
   test.skip(process.env.BULKMAILER_TEST_LIVE_UNLAYER !== "1", "Requires the public Unlayer SDK");
   test.setTimeout(100000);
   page.on("pageerror", (error) => console.log("Visual page error:", error.message));
+  const appImageRequests = [];
+  page.on("request", (request) => {
+    if (
+      request.url().startsWith("https://example.invalid/images/") &&
+      request.frame() === page.mainFrame()
+    ) {
+      appImageRequests.push(request.url());
+    }
+  });
   await signIn(context);
   await page.goto(origin + "/templates/new?editor=visual");
   await page.getByLabel("Name", { exact: true }).fill("Visual acceptance");
@@ -481,6 +495,7 @@ test("live visual editor authors editable image metadata and variable content", 
   await page.getByRole("button", { name: "Find images in design" }).click();
   await page.getByLabel("Change image").selectOption("0");
   await expect(page.getByLabel("Alternative text")).toHaveValue("Updated image description");
+  expect(appImageRequests).toEqual([]);
   await page.screenshot({ path: ".test-work/phase-6/visual-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: ".test-work/phase-6/visual-mobile.png" });
