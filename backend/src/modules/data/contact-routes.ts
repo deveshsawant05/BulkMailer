@@ -18,6 +18,7 @@ import {
   fieldValues,
   maxRows,
   readDelimited,
+  maxCampaignRows,
   row,
 } from "./recipient-input.ts";
 import type { OwnerRoute } from "./routes.ts";
@@ -63,10 +64,15 @@ export function contactRoutes(router: Router, route: OwnerRoute, parsePayload: R
         z.strictObject({
           text: z.string(),
           delimiter: z.enum([",", "\t"]),
+          campaign: z.boolean().optional(),
         }),
         request.body,
       );
-      return readDelimited(input.text, input.delimiter);
+      return readDelimited(
+        input.text,
+        input.delimiter,
+        input.campaign ? maxCampaignRows : undefined,
+      );
     }),
   );
 

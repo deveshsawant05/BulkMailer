@@ -7,6 +7,7 @@ import { EmailPreview } from "./email-preview";
 export function CampaignTemplate({
   campaign,
   choices,
+  onSaved,
 }: {
   campaign: {
     id: string;
@@ -16,6 +17,7 @@ export function CampaignTemplate({
     body_template: string;
   };
   choices: { id: string; name: string }[];
+  onSaved?: () => void;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState(campaign.template_id ?? "");
@@ -34,6 +36,7 @@ export function CampaignTemplate({
       return;
     }
     setMessage("Draft template updated.");
+    onSaved?.();
     router.refresh();
   }
   return (

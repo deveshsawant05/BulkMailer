@@ -816,6 +816,117 @@ paths:
             image/jpeg:
               schema: { type: string, format: binary }
         "404": { description: File is unavailable or outside the owned campaign. }
+  /api/v1/campaigns/{id}/preparation:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      summary: Save draft settings and the current preparation step
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, description, sender, displayName, step, revision]
+              properties:
+                name: { type: string, maxLength: 1024 }
+                description: { type: string, maxLength: 8192 }
+                sender: { type: [string, "null"], format: uuid }
+                displayName: { type: string, maxLength: 100 }
+                step: { type: integer, minimum: 0, maximum: 5 }
+                revision: { type: integer, minimum: 0 }
+      responses:
+        "200": { description: Owner result with the new settings_revision in data. }
+        "404": { description: Editable campaign or owned sender required. }
+        "409": { description: The settings revision is stale. }
+  /api/v1/campaigns/{id}/validation:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      summary: Validate the complete saved campaign snapshot
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Returns campaign, sender, counts, errorCount, issues, warnings, maxEncodedBytes and current evidence in data. Issues include field, message and an optional recipient ID and one-based row number. The response lists up to 500 issues while errorCount includes all blocking findings.
+        "404": { description: Owned campaign required. }
+  /api/v1/campaigns/{id}/prepared:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      summary: Recheck the reviewed draft and warning acknowledgement
+      description: Revalidates the saved data and compares the evidence. Campaign delivery status stays Draft.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [evidence, acknowledged]
+              properties:
+                evidence: { type: string, pattern: "^[a-f0-9]{64}$" }
+                acknowledged: { type: boolean }
+      responses:
+        "200": { description: Current review accepted. }
+        "400": { description: Blocking issues or an unacknowledged warning. }
+        "409": { description: The review evidence is stale. }
+  /api/v1/recipient-suppressions:
+    get:
+      summary: List owner-scoped suppressed addresses
+      security: [{ SupabaseBearer: [] }]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1, minimum: 1, maximum: 10000 }
+      responses:
+        "200":
+          {
+            description: Owner page with up to 100 email and reason records and the next page number.,
+          }
+    post:
+      summary: Suppress an address for the verified owner
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, reason]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                reason: { type: string, enum: [manual, opt_out, invalid_address] }
+      responses:
+        "200": { description: Address is suppressed for this owner. }
+  /api/v1/recipient-suppressions/remove:
+    post:
+      summary: Remove an owner suppression
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        "200": { description: Address is no longer suppressed for this owner. }
+  /api/v1/dashboard/checklist:
+    get:
+      summary: Read the owner's getting-started progress
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Dismissed, template, recipients, sender and draft flags in data. }
+  /api/v1/dashboard/checklist/dismiss:
+    post:
+      summary: Dismiss the owner's getting-started checklist
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: Dismissal saved. }
   /api/v1/campaigns/{id}/recipients:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -838,7 +949,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
     put:
       summary: Save ordered draft rows with a revision check
-      description: Requires rows, revision and mappings. Row IDs are omitted for new rows. Duplicate primary emails are allowed only on excluded rows. Changes to attachment_file_names invalidate the row's personalized attachment selection.
+      description: Requires rows, revision and mappings. Row IDs are omitted for new rows. Set cc and bcc inside values as semicolon-delimited strings. Use at most five in either field. Repeated addresses within a message are rejected. Separate rows may address the same primary recipient. The development workbook limit is 5,000 rows and 960 KiB per save. Changes to attachment_file_names invalidate the row's personalized attachment selection.
       security: [{ SupabaseBearer: [] }]
       requestBody:
         required: true
@@ -885,7 +996,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
       summary: Render one persisted recipient and template snapshot
-      description: Requires recipientId. Output may be null if the subject is invalid.
+      description: Requires recipientId. Output may be null if the subject is invalid. BCC appears only in the owner preview. Sender and attachment metadata are derived from the saved campaign.
       security: [{ SupabaseBearer: [] }]
       requestBody:
         required: true
@@ -1406,7 +1517,7 @@ components:
         properties:
           {
             rows:
-              { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/RecipientRow" } },
+              { type: array, maxItems: 5000, items: { $ref: "#/components/schemas/RecipientRow" } },
             revision: { type: integer },
             mappings: { type: object, additionalProperties: { type: string } },
           },
@@ -1425,6 +1536,12 @@ components:
         type: object,
         properties:
           {
+            to: { type: string },
+            cc: { type: array, items: { type: string } },
+            bcc: { type: array, items: { type: string } },
+            estimatedBytes: { type: [integer, "null"] },
+            sender: { type: [object, "null"] },
+            attachments: { type: array, items: { type: object } },
             output:
               {
                 type: [object, "null"],
@@ -1452,6 +1569,8 @@ components:
                 - INVALID_RECIPIENT_FILE
                 - RECIPIENT_CONFLICT
                 - RECIPIENT_STALE
+                - DRAFT_STALE
+                - REVIEW_STALE
                 - UNAUTHENTICATED
                 - FORBIDDEN
                 - NOT_FOUND

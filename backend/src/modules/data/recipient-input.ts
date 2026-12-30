@@ -3,10 +3,12 @@ import { z } from "zod";
 import { ApiError } from "../../middleware/errors.ts";
 
 export const maxRows = 1000;
+export const maxCampaignRows = 5000;
 export const maxColumns = 64;
 export const maxCell = 4096;
 export const maxContactBytes = 16 * 1024;
 export const maxBatchBytes = 768 * 1024;
+export const maxCampaignBatchBytes = 960 * 1024;
 
 const reserved = new Set([
   "email",
@@ -58,10 +60,10 @@ export const row = z.strictObject({
 });
 export const campaignRow = row.extend({
   values: z
-    .record(z.union([fieldKey, z.literal("attachment_file_names")]), cell)
+    .record(z.union([fieldKey, z.enum(["attachment_file_names", "cc", "bcc"])]), cell)
     .refine(
       (values) =>
-        Object.keys(values).length <= maxColumns &&
+        Object.keys(values).filter((key) => key !== "cc" && key !== "bcc").length <= maxColumns &&
         Buffer.byteLength(JSON.stringify(values)) <= maxContactBytes,
     ),
 });
@@ -75,7 +77,7 @@ export function checked<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data;
 }
 
-export function readDelimited(text: string, delimiter: "," | "\t") {
+export function readDelimited(text: string, delimiter: "," | "\t", rowLimit = maxRows) {
   if (Buffer.byteLength(text) > 512 * 1024) throw new ApiError("PAYLOAD_TOO_LARGE");
   let count = 0;
   let width = 0;
@@ -89,7 +91,7 @@ export function readDelimited(text: string, delimiter: "," | "\t") {
       on_record(value: unknown) {
         const record = value as string[];
         if (record.every((value) => !value.trim())) return null;
-        if (++count > maxRows + 1 || record.length > maxColumns)
+        if (++count > rowLimit + 1 || record.length > maxColumns)
           throw new ApiError("PAYLOAD_TOO_LARGE");
         if (record.some((value) => !cell.safeParse(value).success))
           throw new ApiError("INVALID_RECIPIENT_FILE");

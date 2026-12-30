@@ -23,7 +23,7 @@ The verified Express identity scopes contacts, lists, tags, fields, exports and 
 
 Recipient import rejects oversized text, cells, batches and source selections. Safe CSV exports prefix potential formulas with an apostrophe before quoting. Personalized content uses the Phase 6 renderer and iframe. Raw control characters are rejected in rendered subjects, including at the edges. Missing values and unsafe personalized link or image substitutions are surfaced in the preview.
 
-The existing schema has no address-level suppression records. Preserve account suspension checks in the Express transaction boundary. Define user-level suppression and applicable opt-out behavior before recipient validation can authorize launch. Provider-wide bounce and complaint handling remains later-phase work. [Phase 7 evidence](phases/phase-7-completion.md)
+Phase 9 adds owner-scoped address suppression for campaign preparation. Account suspension remains enforced at the Express transaction boundary. Provider-wide bounce and complaint handling belongs to future delivery work. [Phase 7 evidence](phases/phase-7-completion.md)
 
 ## Phase 8 attachment controls
 
@@ -47,6 +47,6 @@ All 14 compilation-security tests, eight isolated authentication tests (includin
 
 The explicitly approved owner account completed hosted email-link verification, password login, identity-only Google callback, recovery delivery and password reset. Current-device logout and global logout returned to sign-in. Independent hosted refresh-token revocation across two devices was not observed; the isolated provider suite verifies that boundary. Existing access tokens may remain valid until expiry. No provider settings were changed during finalization. Production ingress/token logging, email tracking, abuse controls, historical exposure review, direct-provider profile completeness and hosted CI execution remain unresolved release checks.
 
-## Phase 9 checkpoint
+## Phase 9 preparation
 
-The draft duplication route requires a verified user, scopes and locks the source campaign under the application transaction, and uses existing restricted grants. Disposable database coverage checks cross-account denial and verifies that campaign attachments do not follow the copy. Hosted Phase 9 acceptance remains open.
+Express applies verified identity and RLS to preparation settings, suppression, snapshots and validation. Review checks all included To, CC and BCC addresses against the same owner's suppression records. Recipient preview uses the existing iframe sandbox and external-resource policy. BCC is visible to the authenticated owner in the workbook and preview. Future delivery must omit BCC from delivered headers, check live suppressions and enforce provider authorization and final message size. The app role has no Gmail credential access. Hosted migrations, catalog grants and anonymous PostgREST denial passed. Hosted runtime isolation and authenticated PostgREST remain open.

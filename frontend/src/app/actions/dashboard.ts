@@ -1,5 +1,8 @@
 "use server";
 
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+
 import { businessRequest, persistenceResult } from "@/lib/backend/client";
 
 export async function getDashboardStats() {
@@ -44,4 +47,22 @@ export async function getRecentTemplates(limit = 5) {
       error: error instanceof Error ? error.message : "Failed to load recent templates.",
     };
   }
+}
+
+export async function getDashboardChecklist() {
+  return businessRequest(
+    z.object({
+      dismissed: z.boolean(),
+      template: z.boolean(),
+      recipients: z.boolean(),
+      sender: z.boolean(),
+      draft: z.boolean(),
+    }),
+    "dashboard/checklist",
+  ).catch(() => null);
+}
+
+export async function dismissDashboardChecklist() {
+  await businessRequest(z.null(), "dashboard/checklist/dismiss", "POST");
+  revalidatePath("/dashboard");
 }

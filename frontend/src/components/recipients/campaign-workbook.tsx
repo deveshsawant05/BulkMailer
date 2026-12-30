@@ -6,8 +6,9 @@ import { getCampaignAttachments } from "@/app/actions/campaign-attachments";
 import type { AttachmentOverview } from "@/lib/recipients/attachments";
 import { CampaignAttachments, RecipientAttachmentCell } from "./campaign-attachments";
 import {
-  maxBatchRows,
-  normalizedEmail,
+  copyAddresses,
+  maxCampaignRows,
+  maxCampaignSaveBytes,
   rowIssues,
   validKey,
   type RecipientRow,
@@ -19,19 +20,13 @@ import { RecipientGrid } from "./recipient-grid";
 import { RecipientPreview } from "./recipient-preview";
 import { SourcePicker } from "./source-picker";
 
+export type WorkbookSave = () => Promise<boolean>;
+
 type DraftRow = RecipientRow & { clientKey: string };
 const asDraft = (row: RecipientRow): DraftRow => ({
   ...row,
   clientKey: row.id ?? crypto.randomUUID(),
 });
-
-function sameValues(left: RecipientRow, right: RecipientRow) {
-  const keys = Object.keys(left.values);
-  return (
-    keys.length === Object.keys(right.values).length &&
-    keys.every((key) => Object.hasOwn(right.values, key) && left.values[key] === right.values[key])
-  );
-}
 
 export function CampaignWorkbook({
   campaignId,
@@ -39,12 +34,22 @@ export function CampaignWorkbook({
   lists,
   templateVersion,
   attachments,
+  step,
+  onSaved,
+  onDirty,
+  saveRef,
+  correctionRow,
 }: {
   campaignId: string;
   workbook: Workbook;
   lists: Catalog["lists"];
   templateVersion: string;
   attachments: AttachmentOverview | null;
+  step?: number;
+  onSaved?: () => void;
+  onDirty?: (dirty: boolean) => void;
+  saveRef?: React.RefObject<WorkbookSave | null>;
+  correctionRow?: number;
 }) {
   const [rows, setRows] = useState(() => workbook.rows.map(asDraft));
   const [saved, setSaved] = useState(workbook.rows);
@@ -64,10 +69,12 @@ export function CampaignWorkbook({
     const result = await getCampaignAttachments(campaignId);
     setAttachmentError(result.error ?? "");
     if (result.data) setOverview(result.data);
-  }, [campaignId]);
+    onSaved?.();
+  }, [campaignId, onSaved]);
 
   function changed() {
     version.current++;
+    onSaved?.();
     setError("");
     setDirty(true);
   }
@@ -78,32 +85,21 @@ export function CampaignWorkbook({
   }
 
   function add(additions: RecipientRow[]) {
-    const merged = [...rows];
-    const byEmail = new Map<string, RecipientRow[]>();
-    for (const row of rows) {
-      if (!row.included) continue;
-      const email = normalizedEmail(row.email);
-      byEmail.set(email, [...(byEmail.get(email) ?? []), row]);
-    }
-    for (const item of additions) {
-      const email = normalizedEmail(item.email);
-      const prior = byEmail.get(email) ?? [];
-      if (email && item.included && prior.some((row) => sameValues(row, item))) continue;
-      const newRow = asDraft(item);
-      merged.push(newRow);
-      if (item.included) byEmail.set(email, [...prior, newRow]);
-    }
-    if (merged.length > maxBatchRows) {
-      setError("This workspace can save up to 1,000 rows in one edit.");
+    const merged = [...rows, ...additions.map(asDraft)];
+    if (merged.length > maxCampaignRows) {
+      setError("This workspace can save up to 5,000 rows in one edit.");
       return false;
     }
     if (merged.length !== rows.length) update(merged);
     return true;
   }
 
-  const issues = rowIssues(rows, variables, mappings);
+  const issues = rowIssues(rows, variables, mappings, true);
   const invalid = rows.some(
-    (row, index) => row.included && (issues[index]?.invalid || issues[index]?.duplicate),
+    (row, index) =>
+      row.included &&
+      Boolean(row.email.trim() || row.values.cc?.trim() || row.values.bcc?.trim()) &&
+      (issues[index]?.invalid || issues[index]?.duplicate || issues[index]?.copies),
   );
   const columns = [
     ...new Set([
@@ -111,12 +107,23 @@ export function CampaignWorkbook({
       ...Object.values(mappings).filter(validKey),
       ...extra,
       ...rows.flatMap(({ values }) => Object.keys(values)),
+      "cc",
+      "bcc",
       "attachment_file_names",
     ]),
   ];
 
+  const counts = { to: 0, cc: 0, bcc: 0 };
+  for (const row of rows) {
+    if (!row.included) continue;
+    counts.to++;
+    counts.cc += copyAddresses(row.values.cc).length;
+    counts.bcc += copyAddresses(row.values.bcc).length;
+  }
+
   const save = useCallback(async () => {
-    if (!dirty || invalid || saving.current || !editable) return;
+    if (!dirty || !editable) return true;
+    if (invalid || saving.current) return false;
     const sentVersion = version.current;
     const payload = rows.map(({ id, email, included, values }) => ({
       id,
@@ -124,9 +131,12 @@ export function CampaignWorkbook({
       included,
       values,
     }));
-    if (new TextEncoder().encode(JSON.stringify({ rows: payload, mappings })).length > 768 * 1024) {
-      setError("This edit exceeds the 768 KiB workspace limit. Remove unused data before saving.");
-      return;
+    if (
+      new TextEncoder().encode(JSON.stringify({ rows: payload, mappings, revision })).length >
+      maxCampaignSaveBytes
+    ) {
+      setError("This edit exceeds the 960 KiB workspace limit. Remove unused data before saving.");
+      return false;
     }
     saving.current = true;
     setPending(true);
@@ -135,7 +145,7 @@ export function CampaignWorkbook({
       const result = await saveCampaignWorkbook(campaignId, revision, payload, mappings);
       if (!result.data) {
         setError(result.error);
-        return;
+        return false;
       }
       const { rows: stored, revision: updated } = result.data;
       const ids = new Map(rows.map((row, index) => [row.clientKey, stored[index]?.id]));
@@ -145,9 +155,12 @@ export function CampaignWorkbook({
       setRevision(updated);
       setSaved(stored);
       await refreshAttachments();
-      if (version.current === sentVersion) setDirty(false);
+      if (version.current !== sentVersion) return false;
+      setDirty(false);
+      return true;
     } catch {
       setError("Could not save recipients. Your edits are still here.");
+      return false;
     } finally {
       saving.current = false;
       setPending(false);
@@ -161,23 +174,37 @@ export function CampaignWorkbook({
   }, [dirty, invalid, error, pending, editable, save]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || onDirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, onDirty]);
+
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
+
+  useEffect(() => {
+    if (!saveRef) return;
+    saveRef.current = save;
+    return () => {
+      saveRef.current = null;
+    };
+  }, [save, saveRef]);
 
   return (
     <section className="recipient-workspace !px-0" aria-label="Campaign recipients">
-      <CampaignAttachments
-        campaign={campaignId}
-        overview={overview}
-        editable={editable}
-        mappingReady={!dirty && !pending}
-        refresh={refreshAttachments}
-      />
-      {attachmentError && <p role="alert">{attachmentError}</p>}
-      <div className="recipient-panel recipient-flow">
+      <div hidden={step != null && step !== 2}>
+        <CampaignAttachments
+          campaign={campaignId}
+          overview={overview}
+          editable={editable}
+          mappingReady={!dirty && !pending}
+          refresh={refreshAttachments}
+        />
+        {attachmentError && <p role="alert">{attachmentError}</p>}
+      </div>
+      <div hidden={step != null && step !== 1} className="recipient-panel recipient-flow">
         <h2>Recipient spreadsheet</h2>
         <div className="recipient-tools">
           <span>
@@ -263,7 +290,18 @@ export function CampaignWorkbook({
             )}
           </>
         )}
+        <p className="recipient-hint">
+          Separate CC and BCC addresses with semicolons. Use up to five per cell. Additional
+          recipients receive the To recipient�s personalized message and files.
+        </p>
+        <p className="recipient-hint">
+          {counts.to} included rows � {counts.to} intended messages � {counts.to} To � {counts.cc}{" "}
+          CC � {counts.bcc} BCC � {counts.to + counts.cc + counts.bcc} envelope addresses
+        </p>
         <RecipientGrid
+          campaign
+          key={correctionRow ?? "grid"}
+          initialRow={correctionRow}
           rows={rows}
           columns={columns}
           variables={variables}
@@ -304,7 +342,7 @@ export function CampaignWorkbook({
               {pending
                 ? "Saving…"
                 : invalid && dirty
-                  ? "Correct or exclude invalid and duplicate emails to save."
+                  ? "Correct or exclude rows with invalid or repeated addresses to save."
                   : dirty
                     ? "Unsaved changes"
                     : "Recipients saved"}
@@ -312,11 +350,13 @@ export function CampaignWorkbook({
           </div>
         )}
       </div>
-      <RecipientPreview
-        key={templateVersion + ":" + revision}
-        campaignId={campaignId}
-        rows={saved}
-      />
+      <div hidden={step != null && step !== 4}>
+        <RecipientPreview
+          key={templateVersion + ":" + revision}
+          campaignId={campaignId}
+          rows={saved}
+        />
+      </div>
     </section>
   );
 }

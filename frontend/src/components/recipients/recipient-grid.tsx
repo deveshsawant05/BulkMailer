@@ -18,6 +18,8 @@ export function RecipientGrid({
   variables = [],
   mappings = {},
   editable = true,
+  campaign = false,
+  initialRow = 1,
   existing,
   change,
   addRow,
@@ -28,6 +30,8 @@ export function RecipientGrid({
   variables?: Variable[];
   mappings?: Record<string, string>;
   editable?: boolean;
+  campaign?: boolean;
+  initialRow?: number;
   existing?: Set<string>;
   change: (rows: RecipientRow[]) => void;
   addRow?: () => void;
@@ -36,8 +40,8 @@ export function RecipientGrid({
   const table = useRef<HTMLTableElement>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
-  const [page, setPage] = useState(0);
-  const issues = rowIssues(rows, variables, mappings);
+  const [page, setPage] = useState(() => Math.floor((initialRow - 1) / pageSize));
+  const issues = rowIssues(rows, variables, mappings, campaign);
   const matching = rows
     .map((row, index) => ({ row, index, issue: issues[index]! }))
     .filter(({ row, issue }) => {
@@ -49,7 +53,10 @@ export function RecipientGrid({
         )
       )
         return false;
-      if (filter === "errors") return issue.invalid || issue.duplicate || issue.missing.length > 0;
+      if (filter === "errors")
+        return (
+          issue.invalid || issue.duplicate || Boolean(issue.copies) || issue.missing.length > 0
+        );
       if (filter === "excluded") return !row.included;
       if (filter === "included") return row.included;
       return true;
@@ -200,12 +207,17 @@ export function RecipientGrid({
                   <td
                     className="recipient-validation"
                     data-issue={
-                      row.included && (issue.invalid || issue.duplicate || issue.missing.length > 0)
+                      row.included &&
+                      (issue.invalid ||
+                        issue.duplicate ||
+                        Boolean(issue.copies) ||
+                        issue.missing.length > 0)
                     }
                   >
                     {[
                       issue.invalid && "Invalid email",
                       issue.duplicate && "Duplicate email",
+                      issue.copies,
                       existing?.has(normalizedEmail(row.email)) && "Existing contact",
                       issue.missing.length > 0 && "Missing " + issue.missing.join(", "),
                     ]

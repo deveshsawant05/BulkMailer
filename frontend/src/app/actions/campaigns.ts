@@ -183,3 +183,13 @@ export async function deleteCampaign(id: string) {
     };
   }
 }
+
+export async function deleteDraftFromForm(id: string) {
+  const result = await deleteCampaign(id);
+  const status = result.success
+    ? "deleted"
+    : result.error?.includes("wait for cleanup")
+      ? "attachments"
+      : "failed";
+  redirect("/campaigns?delete=" + status);
+}

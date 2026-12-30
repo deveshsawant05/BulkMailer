@@ -86,6 +86,6 @@ After building Express, run `node --test tests/backend/recipients.test.cjs` from
 
 The signed-in workspace browser suite covers CSV review, exclusions, autosave, keyboard grid navigation and the sandboxed recipient preview at 1440 and 390 pixels. It uses synthetic identities and an HTTP fixture. Optional live Unlayer verification remains the Phase 6 provider check. The hosted Phase 7 probe uses the verified CA, the existing restricted application and Gmail roles, two confirmed synthetic Auth accounts and real PostgREST requests. It removes only test-created accounts and their fixtures. [Phase 7 evidence](phases/phase-7-completion.md)
 
-## Phase 9 draft checkpoint
+## Phase 9 preparation
 
-Workspace Chromium tests cover draft creation and duplication with synthetic provider fixtures. Cross-service recipient tests use migrated disposable databases and cover cross-account duplication denial, snapshot independence and attachment separation. See the [Phase 9 progress report](phases/phase-9-progress.md) for results.
+Workspace Chromium runs use signed-in synthetic provider fixtures. The migrated recipient suite runs actual Express routes and SQL under the restricted role. It checks stale settings and review revisions, independent snapshots, sender and suppression isolation, template replacement, additional-address validation and a 5,000-row workload. Use the opt-in PostgreSQL loopback fixture for the real concurrency probes. Hosted acceptance requires verified TLS, a migration-capable login and authorized synthetic accounts. [Phase 9 verification](phases/phase-9-progress.md)

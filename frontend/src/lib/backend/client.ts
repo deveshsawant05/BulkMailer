@@ -49,6 +49,9 @@ const campaign = z.object({
   user_id: id,
   template_id: id.nullable(),
   gmail_connection_id: id.nullable(),
+  preparation_step: z.number().int().optional(),
+  settings_revision: z.number().int().optional(),
+  sender_display_name: z.string().nullable().optional(),
   name: z.string(),
   description: z.string(),
   subject_template: z.string(),
@@ -137,6 +140,10 @@ export async function persistenceFetch(
           throw new Error("Resolve the duplicate recipient or field before saving.");
         case "RECIPIENT_STALE":
           throw new Error("Recipients changed in another tab. Reload before saving.");
+        case "DRAFT_STALE":
+          throw new Error("Campaign settings changed in another tab. Reload before saving.");
+        case "REVIEW_STALE":
+          throw new Error("Campaign data changed. Validate the draft again.");
         case "ATTACHMENT_CLEANUP_PENDING":
           throw new Error(
             "Remove campaign attachments and wait for cleanup before deleting this draft.",

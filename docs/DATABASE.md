@@ -15,7 +15,9 @@ The BulkMailer development project uses PostgreSQL 17.12 and the [versioned Phas
 
 Phase 5 adds three private RLS-protected tables to the 22 Phase 4 application tables. The obsolete delivery tables and `job_status` enum were removed. Existing UI workflows cover templates, Gmail sender authorization, campaign drafts and dashboard statistics. The foundation tables precede their feature workflows.
 
-Phase 9 draft creation and duplication use existing tables and runtime privileges. Duplication locks the owned source campaign and copies its composition, recipient rows and email image references in one application transaction. The new draft receives fresh campaign and recipient IDs and retains filename requests for remapping. Its file uploads and per-recipient assignment records start empty.
+Phase 9 migrations `20261229000900` through `20261229000902` extend the existing restricted schema. The workbook uses the existing CC and BCC arrays and keeps database row order. The campaign row identity is independent of the primary email. An included email address can appear in separate messages. Draft settings have their own revision, step index and optional display-name override. The recipient workbook retains its existing independent revision.
+
+Duplication locks the owned source campaign and copies composition, recipient rows and image references in one application transaction. The copy has fresh campaign and recipient IDs. Filenames and replacement counts carry over, and file uploads and assignment records start empty. The suppression relation uses an owner and normalized email key with a fixed reason, RLS and restricted Express access. Checklist dismissal lives in `user_preferences`. Hosted development records all three migrations.
 
 ## Roles and routines
 

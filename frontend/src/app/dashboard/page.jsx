@@ -14,7 +14,13 @@ import {
 import { Button } from "@/components/ui/button";
 
 import Sidebar from "@/components/global/sidebar";
-import { getDashboardStats, getRecentCampaigns, getRecentTemplates } from "@/app/actions/dashboard";
+import {
+  getDashboardStats,
+  getRecentCampaigns,
+  getRecentTemplates,
+  getDashboardChecklist,
+  dismissDashboardChecklist,
+} from "@/app/actions/dashboard";
 
 const statusStyles = {
   DRAFT:
@@ -45,10 +51,11 @@ function formatDate(value) {
 }
 
 export default async function DashboardPage() {
-  const [statsResult, recentCampaignsResult, recentTemplatesResult] = await Promise.all([
+  const [statsResult, recentCampaignsResult, recentTemplatesResult, checklist] = await Promise.all([
     getDashboardStats(),
     getRecentCampaigns(5),
     getRecentTemplates(5),
+    getDashboardChecklist(),
   ]);
 
   const stats = statsResult.data || {
@@ -97,6 +104,42 @@ export default async function DashboardPage() {
         </div>
 
         <div className="max-w-[1600px] w-full mx-auto p-6 md:p-8 space-y-6">
+          {checklist && !checklist.dismissed && (
+            <section className="rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950/30">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">Getting started</h2>
+                <form action={dismissDashboardChecklist}>
+                  <Button type="submit" variant="outline" size="sm">
+                    Dismiss checklist
+                  </Button>
+                </form>
+              </div>
+              <ul className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  ["template", "Create or copy a template", "/templates"],
+                  ["recipients", "Add recipients", "/recipients"],
+                  ["sender", "Connect a sender", "/settings"],
+                  ["draft", "Prepare a campaign draft", "/campaigns"],
+                ].map(([key, label, href]) => (
+                  <li key={key} className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={
+                        checklist[key]
+                          ? "border-emerald-400 text-emerald-800 dark:text-emerald-300"
+                          : ""
+                      }
+                    >
+                      {checklist[key] ? "Done" : "To do"}
+                    </Badge>
+                    <Link className="underline underline-offset-2" href={href}>
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {/* Stat Cards */}
           <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
             {/* Total Campaigns */}

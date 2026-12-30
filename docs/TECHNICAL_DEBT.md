@@ -11,7 +11,7 @@
 | ARCH-007 | Demo components such as the [landing map](../frontend/src/components/landing-page/world-map.tsx) have no known active route consumers. | Verify actual usage during feature cleanup. |
 | ARCH-008 | Imports mix aliases and cross-directory relative paths. | Adopt [conventions](CONVENTIONS.md) in modules touched by feature work. |
 
-Phase 7 uses bounded workbook saves and imports for the initial development scale. Reassess editing and export pagination with measured workloads before defining a commercial campaign limit. Phase 9 still owns complete CC/BCC composition and final validation. Address-level suppression UX and opt-out rules require the approved product decision before delivery work.
+Phase 9 uses a 5,000-row campaign workbook ceiling, a 512 KiB import ceiling, a 960 KiB save ceiling and five addresses each for CC and BCC. These are development safeguards. Reassess commercial limits using representative real data and delivery requirements. Provider-wide bounce, complaint and opt-out enforcement belongs to delivery work. [Phase 9 verification](phases/phase-9-progress.md)
 
 Phase 8 needs production cleanup scheduling and monitoring, advance expiry notices, malware detection, provider-specific validation of the final serialized message, and an owner decision on abandoned draft retention. Future sending and subscription phases own terminal-state initialization and retention entitlement selection. [Attachment storage](ATTACHMENT_STORAGE.md)
 

@@ -12,6 +12,7 @@ import {
   type ImageStorage,
 } from "./image-storage.ts";
 import { lockContacts, selectContactSources, sourcesSchema } from "./contact-store.ts";
+import { suppressionRoutes } from "./suppression-routes.ts";
 import { contactRoutes } from "./contact-routes.ts";
 import { campaignRecipientRoutes, legacyEmails } from "./campaign-recipients.ts";
 import { templateRoutes } from "./template-routes.ts";
@@ -32,7 +33,7 @@ const campaignInput = z.strictObject({
 });
 const campaignCreate = campaignInput.extend({ recipient_sources: sourcesSchema.optional() });
 const campaignColumns =
-  "id, user_id, template_id, gmail_connection_id, name, description, subject_template, body_template, source_template_name, variable_definitions, status, recipient_count, sent_count, failed_count, scheduled_at, started_at, finished_at, created_at, updated_at";
+  "id, user_id, template_id, gmail_connection_id, name, description, subject_template, body_template, source_template_name, variable_definitions, preparation_step, settings_revision, sender_display_name, status, recipient_count, sent_count, failed_count, scheduled_at, started_at, finished_at, created_at, updated_at";
 const campaignRead = `select ${campaignColumns
   .split(", ")
   .map((column) => `c.${column}`)
@@ -80,6 +81,7 @@ export function dataRoutes(
 
   templateRoutes(router, route, parsePayload, imageStorage?.origin);
   contactRoutes(router, route, parsePayload);
+  suppressionRoutes(router, route);
   campaignRecipientRoutes(router, route, parsePayload);
   campaignAttachmentRoutes(router, route, database, verifyUser, attachmentStorage);
 
@@ -315,9 +317,13 @@ export function dataRoutes(
       const { id } = z.object({ id: uuid }).parse(first(rows));
       await query(
         `insert into public.campaign_recipients
-          (campaign_id, row_index, recipient_email, variables, included, cc, bcc)
-        select $2, row_index, recipient_email, variables, included, cc, bcc
-        from public.campaign_recipients where campaign_id=$1 order by row_index`,
+          (campaign_id, row_index, recipient_email, variables, included, cc, bcc, personalized_replacements)
+        select $2, r.row_index, r.recipient_email, r.variables, r.included, r.cc, r.bcc,
+          greatest(r.personalized_replacements, (
+            select count(*)::int from public.campaign_recipient_attachments m
+            where m.campaign_id=r.campaign_id and m.recipient_id=r.id
+          ))
+        from public.campaign_recipients r where r.campaign_id=$1 order by r.row_index`,
         [sourceId, id],
       );
       await query(
@@ -330,7 +336,12 @@ export function dataRoutes(
           await query(
             `update public.campaigns as draft
             set source_template_name=source.source_template_name,
-              variable_definitions=source.variable_definitions, recipient_mappings=source.recipient_mappings
+              variable_definitions=source.variable_definitions, recipient_mappings=source.recipient_mappings,
+              sender_display_name=source.sender_display_name,
+              common_replacements=greatest(source.common_replacements, (
+                select count(*)::int from public.campaign_attachments a
+                where a.campaign_id=source.id and a.is_common and a.state in ('ready','expired')
+              ))
             from public.campaigns as source
             where source.id=$1 and draft.id=$2 and draft.user_id=$3
             returning ${campaignColumns
@@ -357,6 +368,60 @@ export function dataRoutes(
       );
     }),
   );
+  router.patch(
+    "/campaigns/:id/preparation",
+    parsePayload,
+    route(async (query, owner, request) => {
+      const input = checked(
+        z.strictObject({
+          name,
+          description: z.string().max(8192),
+          sender: uuid.nullable(),
+          displayName: z
+            .string()
+            .trim()
+            .max(100)
+            .regex(/^[^\p{Cc}\p{Cf}]*$/u),
+          step: z.number().int().min(0).max(5),
+          revision: z.number().int().min(0),
+        }),
+        request.body,
+      );
+      const id = rowId(request);
+      const existing = z
+        .object({ settings_revision: z.number() })
+        .parse(
+          first(
+            (
+              await query(
+                "select settings_revision from public.campaigns where user_id=$1 and id=$2 and status='DRAFT' for update",
+                [owner, id],
+              )
+            ).rows,
+          ),
+        );
+      if (existing.settings_revision !== input.revision) throw new ApiError("DRAFT_STALE");
+      if (input.sender)
+        first(
+          (
+            await query("select id from public.gmail_connections where user_id=$1 and id=$2", [
+              owner,
+              input.sender,
+            ])
+          ).rows,
+        );
+      return first(
+        (
+          await query(
+            `update public.campaigns set name=$3,description=$4,gmail_connection_id=$5,
+         sender_display_name=nullif($6,''),preparation_step=$7,settings_revision=settings_revision+1
+         where user_id=$1 and id=$2 returning settings_revision`,
+            [owner, id, input.name, input.description, input.sender, input.displayName, input.step],
+          )
+        ).rows,
+      );
+    }),
+  );
   router.put(
     "/campaigns/:id",
     parsePayload,
@@ -368,6 +433,7 @@ export function dataRoutes(
         `update public.campaigns set name=$3,description=$4,
       gmail_connection_id=case when $5 then $6 else gmail_connection_id end,
       recipient_count=coalesce($7,recipient_count),
+      settings_revision=settings_revision+1,
       recipient_revision=recipient_revision+case when $7::int is null then 0 else 1 end
       where user_id=$1 and id=$2 and status='DRAFT' and (
         $7::int is null or (recipient_mappings='{}'::jsonb and not exists (
@@ -401,10 +467,11 @@ export function dataRoutes(
     "/campaigns/:id",
     route(async (query, owner, request) => {
       try {
-        await query(
-          "delete from public.campaigns where user_id = $1 and id = $2 and status = 'DRAFT'",
+        const result = await query(
+          "delete from public.campaigns where user_id = $1 and id = $2 and status = 'DRAFT' returning id",
           [owner, rowId(request)],
         );
+        first(result.rows);
       } catch (error) {
         if (
           error instanceof Error &&
@@ -415,6 +482,38 @@ export function dataRoutes(
         }
         throw error;
       }
+      return null;
+    }),
+  );
+  router.get(
+    "/dashboard/checklist",
+    route(async (query, owner) =>
+      first(
+        (
+          await query(
+            `select
+        exists(select 1 from public.user_preferences where user_id=$1 and checklist_dismissed_at is not null) as dismissed,
+        exists(select 1 from public.templates where user_id=$1) as template,
+        (exists(select 1 from public.contacts where user_id=$1)
+         or exists(select 1 from public.campaigns where user_id=$1 and recipient_count>0)) as recipients,
+        exists(select 1 from public.gmail_connections where user_id=$1
+          and authorization_status='connected' and disconnected_at is null) as sender,
+        exists(select 1 from public.campaigns where user_id=$1 and status='DRAFT' and recipient_count>0
+          and btrim(subject_template)<>'' and btrim(body_template)<>'') as draft`,
+            [owner],
+          )
+        ).rows,
+      ),
+    ),
+  );
+  router.post(
+    "/dashboard/checklist/dismiss",
+    route(async (query, owner) => {
+      await query(
+        `insert into public.user_preferences(user_id,checklist_dismissed_at) values ($1,now())
+         on conflict (user_id) do update set checklist_dismissed_at=excluded.checklist_dismissed_at`,
+        [owner],
+      );
       return null;
     }),
   );

@@ -178,6 +178,10 @@ test("name-only drafts and independent campaign duplication respect ownership", 
   assert.deepEqual(copied.rows[0].values, workbook.rows[0].values);
   const files = await call(`${copyPath}/attachments`);
   assert.deepEqual(files.files, []);
+  const validation = await call(`${copyPath}/validation`);
+  assert.ok(
+    validation.issues.some(({ message }) => /common files from the source campaign/.test(message)),
+  );
 });
 
 test("recipient API imports, protects reusable data and renders independent draft snapshots", async (t) => {
@@ -337,28 +341,36 @@ test("recipient API imports, protects reusable data and renders independent draf
     "PUT",
     {
       revision: 0,
-      rows: [initial, row(email.toUpperCase(), { display: "Conflicting" })],
+      rows: [{ ...initial, values: { ...initial.values, bcc: email.toUpperCase() } }],
       mappings: {},
     },
     owner,
-    409,
+    400,
   );
   const payload = {
     revision: 0,
     rows: [
-      initial,
+      {
+        ...initial,
+        values: { ...initial.values, cc: "Copy@example.test", bcc: "Hidden@example.test" },
+      },
       row(email.toUpperCase(), {}, false),
       row("beta@example.test", {
         display: "Beta",
         postal: "00002",
         target: "http://example.test/insecure",
       }),
+      row(email.toUpperCase(), { display: "Second message" }),
     ],
     mappings: { name: "display" },
   };
   const saved = await call(path + "/recipients", "PUT", payload);
   assert.equal(saved.rows[0].id, initial.id);
   assert.equal(saved.rows[1].included, false);
+  assert.equal(saved.rows[3].email, initial.email);
+  assert.equal(saved.rows[3].included, true);
+  assert.equal(saved.rows[0].values.cc, "copy@example.test");
+  assert.equal(saved.rows[0].values.bcc, "hidden@example.test");
   await call(path + "/recipients", "PUT", payload, owner, 409);
   await call(
     path,
@@ -398,6 +410,9 @@ test("recipient API imports, protects reusable data and renders independent draf
   const replaced = await call(path + "/recipients");
   assert.equal(replaced.mappings.name, "display");
   assert.equal(replaced.rows[0].values.postal, "00500");
+  assert.equal(replaced.rows[0].values.bcc, "hidden@example.test");
+  const blankCsv = await call(path + "/recipients/export?blank=1");
+  assert.match(blankCsv, /"email","cc","bcc","attachment_file_names"/);
   assert.deepEqual((await call(previewPath, "POST", { recipientId: initial.id })).missing, [
     "new_field",
   ]);
@@ -625,3 +640,135 @@ test(
     await checkConcurrentAttachmentQuota(fixtureResult);
   },
 );
+
+test("campaign workbook parses and persists 5,000 synthetic messages", async (t) => {
+  const { call } = await fixture(t);
+  const campaign = await call("campaigns", "POST", { name: "Capacity fixture" });
+  const path = "campaigns/" + campaign.id;
+  const rows = Array.from({ length: 5000 }, (_, index) =>
+    row(`to${index}@example.test`, {
+      cc: "c@ex.test",
+      bcc: "b@ex.test",
+      name: String(index),
+      attachment_file_names: "guide.pdf",
+    }),
+  );
+  const csv =
+    "email,cc,bcc,name,attachment_file_names\n" +
+    rows
+      .map(({ email, values }) =>
+        [email, values.cc, values.bcc, values.name, values.attachment_file_names].join(","),
+      )
+      .join("\n");
+  let start = performance.now();
+  const parsed = await call("recipients/parse", "POST", {
+    text: csv,
+    delimiter: ",",
+    campaign: true,
+  });
+  t.diagnostic(`CSV parse: ${Math.round(performance.now() - start)} ms`);
+  assert.equal(parsed.rows.length, 5001);
+  start = performance.now();
+  const saved = await call(path + "/recipients", "PUT", { rows, mappings: {}, revision: 0 });
+  t.diagnostic(`Workbook save: ${Math.round(performance.now() - start)} ms`);
+  assert.equal(saved.rows.length, 5000);
+  assert.equal(saved.rows[4999].values.bcc, "b@ex.test");
+  assert.equal(saved.rows[4999].values.attachment_file_names, "guide.pdf");
+  start = performance.now();
+  const edited = await call(path + "/recipients", "PUT", {
+    rows: saved.rows,
+    mappings: {},
+    revision: saved.revision,
+  });
+  t.diagnostic(`Workbook resave with row IDs: ${Math.round(performance.now() - start)} ms`);
+  assert.equal(edited.rows[4999].id, saved.rows[4999].id);
+
+  start = performance.now();
+  const review = await call(path + "/validation");
+  t.diagnostic(`Central validation: ${Math.round(performance.now() - start)} ms`);
+  assert.equal(review.counts.messages, 5000);
+  assert.equal(review.counts.envelope, 15000);
+  assert.equal(review.counts.bcc, 5000);
+  assert.ok(review.issues.some(({ field }) => field === "attachments"));
+  assert.ok(logs.every((line) => !line.includes("hidden@example.test")));
+});
+
+test("campaign preparation validates ownership, suppression, revisions and current review evidence", async (t) => {
+  const { call, sql, execute } = await fixture(t);
+  const campaign = await call("campaigns", "POST", {
+    name: "Preparation fixture",
+    subject_template: "Hello {{name}}",
+    body_template: "<p>Hello {{name}}</p>",
+  });
+  const foreign = (
+    await sql.query(
+      "insert into public.gmail_connections (user_id,gmail_email) values ($1,'foreign@example.test') returning id",
+      [other],
+    )
+  ).rows[0].id;
+  const sender = (
+    await sql.query(
+      "insert into public.gmail_connections (user_id,gmail_email,authorization_status) values ($1,'sender@example.test','connected') returning id",
+      [owner],
+    )
+  ).rows[0].id;
+  const path = "campaigns/" + campaign.id;
+  const payload = {
+    name: "Renamed draft",
+    description: "",
+    sender,
+    displayName: "Fixture From",
+    step: 5,
+    revision: 0,
+  };
+  await call(path + "/preparation", "PATCH", { ...payload, sender: foreign }, owner, 404);
+  await call(path + "/preparation", "PATCH", payload, other, 404);
+  assert.equal((await call(path + "/preparation", "PATCH", payload)).settings_revision, 1);
+  assert.equal((await call(path)).preparation_step, 5);
+  assert.equal(await call(path + "/preparation", "PATCH", payload, owner, 409), "DRAFT_STALE");
+  await call(path + "/validation", "GET", undefined, other, 404);
+  const saved = await call(path + "/recipients", "PUT", {
+    revision: 0,
+    mappings: {},
+    rows: [
+      row("to@example.test", {
+        name: "Fixture",
+        cc: "cc@example.test",
+        bcc: "hidden@example.test",
+      }),
+    ],
+  });
+  let review = await call(path + "/validation");
+  assert.equal(review.errorCount, 0);
+  assert.equal(review.sender.displayName, "Fixture From");
+  const evidence = review.evidence;
+  await call(path + "/prepared", "POST", { evidence, acknowledged: false }, owner, 400);
+  await call(path + "/prepared", "POST", { evidence, acknowledged: true });
+  await call("recipient-suppressions", "POST", { email: "HIDDEN@example.test", reason: "opt_out" });
+  assert.deepEqual((await call("recipient-suppressions", "GET", undefined, other)).items, []);
+  await call(path + "/prepared", "POST", { evidence, acknowledged: true }, owner, 409);
+  review = await call(path + "/validation");
+  assert.equal(review.issues[0].field, "BCC");
+  await call(
+    path + "/prepared",
+    "POST",
+    { evidence: review.evidence, acknowledged: true },
+    owner,
+    400,
+  );
+  const preview = await call(path + "/recipient-preview", "POST", {
+    recipientId: saved.rows[0].id,
+  });
+  assert.match(preview.issues[0], /BCC.*suppressed/);
+  assert.deepEqual(preview.bcc, ["hidden@example.test"]);
+  assert.doesNotMatch(preview.output.html, /hidden@example.test/);
+  await call("recipient-suppressions/remove", "POST", { email: "hidden@example.test" }, other);
+  assert.equal((await call("recipient-suppressions")).items[0].reason, "opt_out");
+  await execute("set role authenticated");
+  await assert.rejects(sql.query("select * from public.recipient_suppressions"), { code: "42501" });
+  await execute("reset role");
+  assert.equal((await call("dashboard/checklist")).draft, true);
+  await call("dashboard/checklist/dismiss", "POST");
+  assert.equal((await call("dashboard/checklist")).dismissed, true);
+  assert.equal((await call("dashboard/checklist", "GET", undefined, other)).dismissed, false);
+});

@@ -52,8 +52,10 @@ export async function exportContacts(filter: ContactFilter) {
   );
 }
 
-export async function parseRecipients(text: string, delimiter: "," | "\t") {
-  return result(() => businessRequest(delimited, "recipients/parse", "POST", { text, delimiter }));
+export async function parseRecipients(text: string, delimiter: "," | "\t", campaign = false) {
+  return result(() =>
+    businessRequest(delimited, "recipients/parse", "POST", { text, delimiter, campaign }),
+  );
 }
 export async function checkExistingContacts(emails: string[]) {
   return result(() =>

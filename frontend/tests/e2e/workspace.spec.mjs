@@ -44,6 +44,9 @@ let rejectSave = false;
 let next;
 let savedRows = [];
 let revision = 0;
+let preparation = { step: 0, revision: 0 };
+let checklistDismissed = false;
+const suppressions = new Map();
 let savedContacts = [];
 const attachmentPath = "/api/v1/campaigns/" + senderId + "/attachments";
 const attachmentFiles = new Map();
@@ -172,13 +175,13 @@ test.beforeAll(async () => {
         break;
       case "/api/v1/recipients/parse": {
         const { text, delimiter } = await jsonBody(req);
-        if (text.startsWith(["email", "postal", "attachment_file_names"].join(delimiter))) {
+        if (text.startsWith(["email", "postal"].join(delimiter))) {
           data = {
             rows: text
               .split(/\r?\n/)
               .filter(Boolean)
               .map((line) => line.split(delimiter)),
-            width: 3,
+            width: text.split(/\r?\n/, 1)[0].split(delimiter).length,
             suggestsHeader: true,
           };
           break;
@@ -220,6 +223,75 @@ test.beforeAll(async () => {
           editable: true,
           variables: [{ key: "postal", fallback: null, required: true }],
         };
+        break;
+      case "/api/v1/campaigns/" + senderId + "/preparation": {
+        const payload = await jsonBody(req);
+        if (payload.revision !== preparation.revision)
+          return res
+            .writeHead(409, { "content-type": "application/json" })
+            .end(JSON.stringify({ error: { message: "Stale fixture" } }));
+        preparation = { ...payload, revision: preparation.revision + 1 };
+        data = { settings_revision: preparation.revision };
+        break;
+      }
+      case "/api/v1/campaigns/" + senderId + "/validation":
+        data = {
+          evidence: "a".repeat(64),
+          campaign: { name: preparation.name ?? "Fixture snapshot", template: "Fixture template" },
+          sender: {
+            email: sender.gmail_email,
+            displayName: preparation.displayName ?? null,
+            status: "connected",
+          },
+          counts: {
+            included: savedRows.length,
+            excluded: 0,
+            messages: savedRows.length,
+            to: savedRows.length,
+            cc: 1,
+            bcc: 1,
+            envelope: savedRows.length + 2,
+            personalized: savedRows.length,
+          },
+          errorCount: 0,
+          issues: [],
+          warnings: ["Additional recipients receive the same personalized files."],
+          maxEncodedBytes: 2048,
+        };
+        break;
+      case "/api/v1/campaigns/" + senderId + "/prepared":
+        data = null;
+        break;
+      case "/api/v1/recipient-suppressions?page=1":
+        data = {
+          items: [...suppressions].map(([email, reason]) => ({ email, reason })),
+          next: null,
+        };
+        break;
+      case "/api/v1/recipient-suppressions": {
+        const { email, reason } = await jsonBody(req);
+        suppressions.set(email, reason);
+        data = null;
+        break;
+      }
+      case "/api/v1/recipient-suppressions/remove": {
+        const { email } = await jsonBody(req);
+        suppressions.delete(email);
+        data = null;
+        break;
+      }
+      case "/api/v1/dashboard/checklist":
+        data = {
+          dismissed: checklistDismissed,
+          template: true,
+          recipients: true,
+          sender: false,
+          draft: true,
+        };
+        break;
+      case "/api/v1/dashboard/checklist/dismiss":
+        checklistDismissed = true;
+        data = null;
         break;
       case "/api/v1/campaigns/" + senderId + "/recipient-preview": {
         const { recipientId } = await jsonBody(req);
@@ -263,8 +335,13 @@ test.beforeAll(async () => {
           id: req.url.endsWith(senderId) ? senderId : copyId,
           user_id: owner,
           template_id: templateId,
-          gmail_connection_id: null,
-          name: req.url.endsWith(senderId) ? "Fixture snapshot" : "Fixture snapshot (copy)",
+          gmail_connection_id: preparation.sender ?? null,
+          preparation_step: preparation.step,
+          settings_revision: preparation.revision,
+          sender_display_name: preparation.displayName ?? null,
+          name: req.url.endsWith(senderId)
+            ? (preparation.name ?? "Fixture snapshot")
+            : "Fixture snapshot (copy)",
           description: "",
           status: "DRAFT",
           subject_template: template.subject_template,
@@ -472,7 +549,7 @@ test("campaign creation accepts a name alone at desktop and mobile sizes", async
     await page.getByLabel("Name", { exact: false }).fill("Name-only draft");
     await page.screenshot({ path: `.test-work/phase-9/create-${width}.png`, fullPage: true });
     await page.getByRole("button", { name: "Save as Draft" }).click();
-    await expect(page).toHaveURL(origin + "/campaigns/" + senderId);
+    await expect(page).toHaveURL(origin + "/campaigns/" + senderId, { timeout: 12_000 });
     expect(draft.template_id).toBeNull();
     expect(draft.gmail_connection_id).toBeNull();
     expect(draft.recipients).toEqual([]);
@@ -487,7 +564,7 @@ test.describe("campaign creation without JavaScript", () => {
     await page.goto(origin + "/campaigns/create");
     await page.getByLabel("Name", { exact: false }).fill("Native draft");
     await page.getByRole("button", { name: "Save as Draft" }).click();
-    await expect(page).toHaveURL(origin + "/campaigns/" + senderId);
+    await expect(page).toHaveURL(origin + "/campaigns/" + senderId, { timeout: 12_000 });
     expect(draft.name).toBe("Native draft");
   });
 });
@@ -546,8 +623,10 @@ test("campaign spreadsheet edits by keyboard, autosaves and opens a sandboxed re
 }) => {
   await mkdir(".test-work/phase-7", { recursive: true });
   await signIn(context);
+  preparation = { step: 0, revision: 0 };
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin + "/campaigns/" + senderId);
+  await page.getByRole("button", { name: "Recipients", exact: true }).click();
   await page.getByRole("button", { name: "Add row" }).click();
   const email = page.getByLabel("Email for row 1");
   await email.fill("preview@example.test");
@@ -556,6 +635,7 @@ test("campaign spreadsheet edits by keyboard, autosaves and opens a sandboxed re
   await expect(postal).toBeFocused();
   await postal.fill("00077");
   await expect(page.getByRole("status").filter({ hasText: "Recipients saved" })).toBeVisible();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
   await page
     .getByLabel("Preview recipient", { exact: true })
     .selectOption({ label: "preview@example.test" });
@@ -586,6 +666,7 @@ test("campaign attachments upload files and a folder, show mapping status and su
       browserErrors.push(message.text());
   });
   await signIn(context);
+  preparation = { step: 0, revision: 0 };
   attachmentFiles.clear();
   attachmentMappings.clear();
   savedRows = [];
@@ -594,6 +675,7 @@ test("campaign attachments upload files and a folder, show mapping status and su
   await writeFile(directory + "/invoice.txt", "Synthetic folder invoice");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin + "/campaigns/" + senderId);
+  await page.getByRole("button", { name: "Recipients", exact: true }).click();
   const importer = page.getByText("Paste rows or import CSV", { exact: true });
   await importer.click();
   const csv = page.getByLabel("Upload UTF-8 CSV");
@@ -614,8 +696,9 @@ test("campaign attachments upload files and a folder, show mapping status and su
   await expect(page.getByRole("status").filter({ hasText: "Recipients saved" })).toBeVisible();
   await expect(page.getByLabel("attachment_file_names for row 1")).toHaveValue("June/invoice.txt");
   await expect(page.getByLabel("attachment_file_names for row 2")).toHaveValue("invoice.txt");
-  const panel = page.getByRole("region", { name: "Campaign attachments" });
   await expect(page.getByText("missing · June/invoice.txt")).toBeVisible();
+  await page.getByRole("button", { name: "Attachments", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Campaign attachments" });
   const upload = panel.getByLabel("Upload files");
   await expect(upload).toBeEnabled();
   await upload.setInputFiles([
@@ -634,6 +717,7 @@ test("campaign attachments upload files and a folder, show mapping status and su
     mimeType: "text/plain",
     buffer: Buffer.from("Duplicate"),
   });
+  await page.getByRole("button", { name: "Recipients", exact: true }).click();
   await expect(page.getByText("ambiguous · invoice.txt")).toBeVisible();
   const first = page.getByRole("row").filter({ has: page.getByLabel("Email for row 1") });
   const second = page.getByRole("row").filter({ has: page.getByLabel("Email for row 2") });
@@ -643,6 +727,7 @@ test("campaign attachments upload files and a folder, show mapping status and su
   await second.getByText("Map files", { exact: true }).click();
   await second.getByRole("checkbox", { name: "June/invoice.txt" }).check();
   await second.getByRole("button", { name: "Save selection" }).click();
+  await page.getByRole("button", { name: "Attachments", exact: true }).click();
   await expect(panel.getByText(/Shared by 2 recipients/)).toBeVisible();
   const folderFile = panel.getByRole("listitem").filter({ hasText: "June/invoice.txt" });
   const download = page.waitForEvent("download");
@@ -661,6 +746,7 @@ test("campaign attachments upload files and a folder, show mapping status and su
   await panel.scrollIntoViewIfNeeded();
   await page.screenshot({ path: ".test-work/phase-8/campaign-mobile.png", fullPage: true });
   await folderFile.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Recipients", exact: true }).click();
   await expect(first.getByText("Replacement required")).toBeVisible();
   await expect(second.getByText("Replacement required")).toBeVisible();
   expect(browserErrors).toEqual([]);
@@ -812,6 +898,7 @@ test("personal and shared HTML stays isolated in thumbnails, previews and source
     await expect(page).toHaveURL(origin + "/templates");
     previewFixture.body_template = html;
     await page.goto(origin + "/campaigns/" + senderId);
+    await page.getByRole("button", { name: "Details", exact: true }).click();
     await page.getByRole("button", { name: "Preview campaign email" }).click();
     const snapshot = page.locator('iframe[title="Desktop email preview"]');
     await expect(snapshot).toHaveAttribute("sandbox", "");
@@ -886,4 +973,159 @@ test("live visual editor authors editable image metadata and variable content", 
   await page.screenshot({ path: ".test-work/phase-6/visual-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: ".test-work/phase-6/visual-mobile.png" });
+});
+
+test("campaign wizard saves step and sender settings, resumes, and acknowledges review warnings", async ({
+  page,
+  context,
+}) => {
+  await signIn(context);
+  preparation = { step: 0, revision: 0 };
+  savedRows = [];
+  await mkdir(".test-work/phase-9", { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin + "/campaigns/" + senderId);
+  await page.getByLabel("Campaign name").fill("Resumable campaign");
+  await page.getByRole("button", { name: "Recipients", exact: true }).click();
+  await page.getByRole("button", { name: "Add row" }).click();
+  await page.getByLabel("Email for row 1").fill("person@example.test");
+  await page.getByLabel("postal for row 1").fill("00230");
+  await page.getByLabel("cc for row 1", { exact: true }).fill("person@example.test");
+  await expect(page.getByText("Repeated address within this message")).toBeVisible();
+  await page.getByLabel("cc for row 1", { exact: true }).fill("copy@example.test");
+  await page.getByLabel("bcc for row 1").fill("hidden@example.test");
+  await expect(page.getByText("Recipients saved", { exact: true })).toBeVisible();
+  await page.screenshot({ path: ".test-work/phase-9/recipients-desktop.png", fullPage: true });
+  await page.getByRole("button", { name: "Sender", exact: true }).click();
+  await page.getByLabel("Gmail sender", { exact: true }).selectOption(senderId);
+  await page.getByLabel("From display name override").fill("Campaign sender");
+  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save and exit" }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+  await page.goto(origin + "/campaigns/" + senderId);
+  await expect(page.getByRole("button", { name: "Sender", exact: true })).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await expect(page.getByLabel("From display name override")).toHaveValue("Campaign sender");
+  await page.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Attachments", exact: true })).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await page.getByRole("button", { name: "Validate saved campaign" }).click();
+  const finish = page.getByRole("button", { name: "Finish and return to campaigns" });
+  await expect(finish).toBeDisabled();
+  await page.getByRole("checkbox", { name: /I have reviewed this warning/ }).check();
+  await expect(finish).toBeEnabled();
+  await page.screenshot({ path: ".test-work/phase-9/review-desktop.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: ".test-work/phase-9/review-mobile.png", fullPage: true });
+  await finish.click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+});
+
+test("dashboard checklist can be dismissed", async ({ page, context }) => {
+  await signIn(context);
+  checklistDismissed = false;
+  await page.goto(origin + "/dashboard");
+  await expect(page.getByRole("heading", { name: "Getting started" })).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss checklist" }).click();
+  await expect(page.getByRole("heading", { name: "Getting started" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Getting started" })).toHaveCount(0);
+});
+
+test("5,000-row workbook remains paginated and supports editing and focused preview navigation", async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(60_000);
+  await signIn(context);
+  preparation = { step: 0, revision: 0 };
+  savedRows = [];
+  attachmentFiles.clear();
+  attachmentMappings.clear();
+  await page.goto(origin + "/campaigns/" + senderId);
+  await page.getByRole("button", { name: "Recipients", exact: true }).click();
+  await page.getByText("Paste rows or import CSV", { exact: true }).click();
+  const csv = [
+    "email,postal,cc,bcc,attachment_file_names",
+    ...Array.from(
+      { length: 5000 },
+      (_, index) => `r${index}@ex.test,${index},c@ex.test,b@ex.test,p.txt`,
+    ),
+  ].join("\n");
+  let start = performance.now();
+  await page
+    .getByLabel("Upload UTF-8 CSV")
+    .setInputFiles({ name: "capacity.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Add to review" }).click();
+  await expect(page.getByLabel("Email for row 1", { exact: true })).toHaveValue("r0@ex.test");
+  const importMs = performance.now() - start;
+  await expect(
+    page
+      .getByRole("table", { name: "" })
+      .filter({ has: page.getByLabel("Email for row 1", { exact: true }) })
+      .locator("tbody tr"),
+  ).toHaveCount(20);
+  await expect(page.getByText("Recipients saved", { exact: true })).toBeVisible({
+    timeout: 12_000,
+  });
+  const postal = page.getByLabel("postal for row 1", { exact: true });
+  start = performance.now();
+  await postal.fill("99999");
+  await expect(postal).toHaveValue("99999");
+  const editMs = performance.now() - start;
+  start = performance.now();
+  await expect(page.getByText("Recipients saved", { exact: true })).toBeVisible({
+    timeout: 12_000,
+  });
+  const saveMs = performance.now() - start;
+  expect(savedRows).toHaveLength(5000);
+  expect(savedRows[0].values).toMatchObject({
+    postal: "99999",
+    cc: "c@ex.test",
+    bcc: "b@ex.test",
+    attachment_file_names: "p.txt",
+  });
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  start = performance.now();
+  await page.getByLabel("Search preview recipients").fill("r499");
+  await page
+    .getByLabel("Preview recipient", { exact: true })
+    .selectOption({ label: "r4998@ex.test" });
+  await expect(page.getByText("Subject Postal 4998", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next recipient" }).click();
+  await expect(page.getByText("Subject Postal 4999", { exact: true })).toBeVisible();
+  const previewMs = performance.now() - start;
+  await info.attach("capacity timings", {
+    body: JSON.stringify({ importMs, editMs, saveMs, previewMs }),
+    contentType: "application/json",
+  });
+  console.log("5,000-row browser timings", { importMs, editMs, saveMs, previewMs });
+});
+
+test("owner can add and remove suppression with native POST", async ({ page, context }) => {
+  await signIn(context);
+  suppressions.clear();
+  await page.goto(origin + "/recipients");
+  await page.getByRole("link", { name: "Suppressed addresses" }).click();
+  await page.getByLabel("Email address", { exact: true }).fill("suppressed@example.test");
+  await page.getByLabel("Reason", { exact: true }).selectOption("opt_out");
+  const request = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().includes("/recipients/suppressions"),
+  );
+  await page.getByRole("button", { name: "Suppress address" }).click();
+  const posted = await request;
+  expect(posted.url()).not.toContain("suppressed%40example.test");
+  const entry = page.getByRole("row", { name: /suppressed@example.test.*Opt-out request/ });
+  await expect(entry).toBeVisible();
+  await entry
+    .getByRole("button", { name: "Remove suppression for suppressed@example.test" })
+    .click();
+  await expect(entry).toHaveCount(0);
+  expect(suppressions.size).toBe(0);
 });

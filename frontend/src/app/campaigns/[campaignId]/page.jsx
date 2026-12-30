@@ -5,6 +5,8 @@ import Sidebar from "@/components/global/sidebar";
 import { getTemplateChoices } from "@/app/actions/templates";
 import { CampaignTemplate } from "@/components/templates/campaign-template";
 import "../../templates/template-workspace.css";
+import { CampaignPreparation } from "@/components/campaigns/campaign-preparation";
+import { getPreparationSenders } from "@/app/actions/preparation-data";
 import { CampaignWorkbook } from "@/components/recipients/campaign-workbook";
 import { getCampaignWorkbook, getRecipientCatalog } from "@/app/actions/recipients";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -28,15 +30,17 @@ const statusStyles = {
     "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-800",
 };
 
-export default async function CampaignDetailsPage({ params }) {
+export default async function CampaignDetailsPage({ params, searchParams }) {
   const { campaignId } = await params;
+  const { save } = await searchParams;
   const { data: campaign } = await getCampaignById(campaignId);
   const status = campaign?.status ?? "DRAFT";
-  const [choices, recipientData, catalog, attachments] = await Promise.all([
+  const [choices, recipientData, catalog, attachments, senders] = await Promise.all([
     campaign && status === "DRAFT" ? getTemplateChoices() : null,
     campaign ? getCampaignWorkbook(campaign.id) : null,
     campaign && status === "DRAFT" ? getRecipientCatalog() : null,
     campaign ? getCampaignAttachments(campaign.id) : null,
+    campaign && status === "DRAFT" ? getPreparationSenders() : null,
   ]);
 
   return (
@@ -85,19 +89,32 @@ export default async function CampaignDetailsPage({ params }) {
                   </div>
                 )}
               </dl>
-              <CampaignTemplate campaign={campaign} choices={choices?.data ?? []} />
               {catalog?.error && <p role="alert">{catalog.error}</p>}
               {attachments?.error && <p role="alert">{attachments.error}</p>}
-              {recipientData?.data ? (
-                <CampaignWorkbook
-                  campaignId={campaign.id}
-                  workbook={recipientData.data}
+              {recipientData?.error && <p role="alert">{recipientData.error}</p>}
+              {status === "DRAFT" ? (
+                <CampaignPreparation
+                  campaign={campaign}
+                  choices={choices?.data ?? []}
+                  workbook={recipientData?.data ?? null}
                   lists={catalog?.data?.lists ?? []}
-                  templateVersion={campaign.updated_at}
                   attachments={attachments?.data ?? null}
+                  senders={senders}
+                  saveFailed={save === "failed"}
                 />
               ) : (
-                <p role="alert">{recipientData?.error}</p>
+                <>
+                  <CampaignTemplate campaign={campaign} choices={[]} />
+                  {recipientData?.data && (
+                    <CampaignWorkbook
+                      campaignId={campaign.id}
+                      workbook={recipientData.data}
+                      lists={[]}
+                      templateVersion={campaign.updated_at}
+                      attachments={attachments?.data ?? null}
+                    />
+                  )}
+                </>
               )}
             </section>
           ) : (

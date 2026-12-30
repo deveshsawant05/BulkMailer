@@ -65,3 +65,9 @@ Before release, schedule cleanup with the maintenance roles, monitor failed runs
 ## Campaign draft creation and duplication
 
 Next.js submits draft creation through a server action. Express resolves owned template and recipient sources and persists snapshots in one application transaction. Duplication locks the owned source and copies composition, recipient rows and inline image references. Campaign files and confirmed assignments start empty on the copy.
+
+## Campaign preparation
+
+The campaign wizard keeps details, template, workbook, attachments, sender, preview and review in one workspace. Next Server Actions forward authenticated requests to Express. Settings and recipients autosave independently using optimistic revisions. The step index resumes with the draft. Existing attachment and template mutations retain their own save paths. Settings and recipient writes retain local edits on recoverable errors.
+
+Express validates saved data through one owner-scoped review endpoint. It evaluates each included row, consults owner suppressions for To, CC and BCC, reuses the safe renderer and file mapping checks, and estimates encoded size. The result includes structured findings and current evidence. The finish endpoint recomputes review and verifies warning acknowledgement. Draft status remains Draft. Delivery must independently revalidate live sender authorizations, current suppressions and final MIME envelopes in Phase 10.

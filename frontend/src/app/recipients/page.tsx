@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Sidebar from "@/components/global/sidebar";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { findContacts, getRecipientCatalog } from "@/app/actions/recipients";
@@ -14,6 +15,7 @@ export default async function RecipientsPage() {
             <SidebarTrigger />
           </span>
           <h1>Recipients</h1>
+          <Link href="/recipients/suppressions">Suppressed addresses</Link>
         </header>
         <ContactLibrary
           initial={page.data ?? { rows: [], next: null }}

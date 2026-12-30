@@ -10,7 +10,7 @@ Supabase application sign-in, templates, campaign drafts and dashboard data rema
 
 ## Phase 9
 
-Phase 9 is in progress. Campaigns accept a name-only draft, personal templates can start a prefilled draft, and campaign detail can duplicate saved content and recipient rows. A duplicate requires its own uploads and assignment review. The integrated wizard, final eligibility and release checks remain open. [Phase 9 progress](phases/phase-9-progress.md)
+Phase 9 adds the resumable preparation wizard, independent draft saves, Gmail sender selection, CC and BCC, owner suppressions, recipient previews and current-evidence review. Hosted development records migration `20261229000902`. Hosted catalog and anonymous PostgREST checks passed. Hosted runtime checks require the project CA and a verified connection using the restricted logins. [Phase 9 verification](phases/phase-9-progress.md)
 
 ## Phase 8
 

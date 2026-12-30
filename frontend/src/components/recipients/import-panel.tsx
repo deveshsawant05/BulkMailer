@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { parseRecipients } from "@/app/actions/recipients";
 import { type Delimited, type RecipientRow, validKey } from "@/lib/recipients/model";
 
+const campaignKeys = ["cc", "bcc", "attachment_file_names"];
 const maxBytes = 512 * 1024;
 const emailHeader = /^(email|e-mail|email address)$/i;
 const subscribe = () => () => {};
@@ -45,15 +46,17 @@ export function ImportPanel({
       emailHeader.test(value.trim()) ? [index] : [],
     );
     const suggestions = labels.map((label, index) =>
-      campaign && label.trim().toLowerCase() === "attachment_file_names"
-        ? "attachment_file_names"
+      campaign && campaignKeys.includes(label.trim().toLowerCase())
+        ? label.trim().toLowerCase()
         : suggestedKey(label, index),
     );
     const counts = new Map<string, number>();
     for (const key of suggestions) counts.set(key, (counts.get(key) ?? 0) + 1);
     setKeys(suggestions.map((key) => (counts.get(key) === 1 ? key : "")));
     setEmail(matching.length === 1 ? matching[0]! : parsed.width === 1 ? 0 : -1);
-    setIncluded(-1);
+    setIncluded(
+      campaign ? labels.findIndex((value) => value.trim().toLowerCase() === "included") : -1,
+    );
     setHeader(hasHeader);
   }
 
@@ -65,7 +68,7 @@ export function ImportPanel({
       const text = await read();
       if (new TextEncoder().encode(text).length > maxBytes)
         throw new Error("Use a file or paste under 512 KiB.");
-      const result = await parseRecipients(text, separator);
+      const result = await parseRecipients(text, separator, campaign);
       if (!result.data) throw new Error(result.error);
       setSheet(result.data);
       mapColumns(result.data, result.data.suggestsHeader);
@@ -80,7 +83,7 @@ export function ImportPanel({
     if (!sheet || email < 0 || email === included) return;
     const names = keys.filter((_, index) => index !== email && index !== included);
     if (
-      names.some((key) => !validKey(key) && !(campaign && key === "attachment_file_names")) ||
+      names.some((key) => !validKey(key) && !(campaign && campaignKeys.includes(key))) ||
       new Set(names).size !== names.length
     ) {
       setError(

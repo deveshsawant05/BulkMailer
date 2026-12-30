@@ -47,7 +47,7 @@ async function campaign(query: Query, owner: string, id: string, edit = false) {
   if (edit && status !== "DRAFT") throw new ApiError("NOT_FOUND");
 }
 
-async function files(query: Query, id: string, file?: string) {
+export async function campaignFiles(query: Query, id: string, file?: string) {
   const { rows } = await query(
     `select a.id,filename,relative_path as "relativePath",is_common as common,state,
       state='ready' and not (c.status in ('COMPLETED','FAILED') and c.finished_at is not null
@@ -67,15 +67,15 @@ const rowAttachment = z.object({
   ids: z.array(uuid),
 });
 
-async function recipientMappings(query: Query, id: string) {
+export async function campaignAttachmentMappings(query: Query, id: string, recipient?: string) {
   return z.array(rowAttachment).parse(
     (
       await query(
         `select r.id,r.included,coalesce(r.variables->>'attachment_file_names','') as names,
      array(select attachment_id from public.campaign_recipient_attachments m
      where m.campaign_id=r.campaign_id and m.recipient_id=r.id order by attachment_id) as ids
-     from public.campaign_recipients r where r.campaign_id=$1`,
-        [id],
+     from public.campaign_recipients r where r.campaign_id=$1 and ($2::uuid is null or r.id=$2)`,
+        [id, recipient ?? null],
       )
     ).rows,
   );
@@ -96,9 +96,9 @@ export function campaignAttachmentRoutes(
     route(async (query, owner, request) => {
       const id = checked(uuid, request.params.id);
       await campaign(query, owner, id);
-      const attachments = await files(query, id);
+      const attachments = await campaignFiles(query, id);
       const index = indexPersonalizedAttachments(attachments);
-      const rows = await recipientMappings(query, id);
+      const rows = await campaignAttachmentMappings(query, id);
       const sharing = new Map<string, number>();
       for (const row of rows)
         if (row.included)
@@ -138,8 +138,8 @@ export function campaignAttachmentRoutes(
     route(async (query, owner, request) => {
       const id = checked(uuid, request.params.id);
       await campaign(query, owner, id, true);
-      const index = indexPersonalizedAttachments(await files(query, id));
-      const matches = (await recipientMappings(query, id)).flatMap((row) => {
+      const index = indexPersonalizedAttachments(await campaignFiles(query, id));
+      const matches = (await campaignAttachmentMappings(query, id)).flatMap((row) => {
         if (!row.included || row.ids.length) return [];
         const result = resolveAttachmentNames(row.names, index);
         return result.issues.length || !result.ids.length
@@ -178,7 +178,7 @@ export function campaignAttachmentRoutes(
           )
         ).rows,
       );
-      const attachments = await files(query, id);
+      const attachments = await campaignFiles(query, id);
       const candidates = new Set(
         attachments.filter((file) => file.available && !file.common).map((file) => file.id),
       );
@@ -312,7 +312,7 @@ export function campaignAttachmentRoutes(
     try {
       const metadata = await asOwner(database, owner, async (query) => {
         await campaign(query, owner, id);
-        const [match] = await files(query, id, file);
+        const [match] = await campaignFiles(query, id, file);
         if (!match) throw new ApiError("NOT_FOUND");
         if (!match.available) throw new ApiError("NOT_FOUND");
         const { rows } = await query(
