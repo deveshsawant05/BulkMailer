@@ -12,15 +12,15 @@ Migration `20261229000500` applied in a transaction with migration history and p
 
 SEC-001 and SEC-009 application behavior passed local regression and synthetic-provider acceptance. SEC-003 isolation passed again on hosted development. SEC-004 has no active fallback. Historical keys, grants and old callback logs remain private owner review items. Production callback, ingress and tracing remain pending.
 
-The existing Mail access Google client shares its project with the application sign-in clients. Live acceptance requires a dedicated sender OAuth project and credentials configured privately in Express, an owner-operated Google consent and explicit confirmation of the verification destination. No real verification email was sent. Current approved quota baselines remain 500 personal Gmail and 2,000 eligible paid Workspace messages per rolling 24 hours, subject to lower provider restrictions.
+The existing Mail access Google client shares its project with the application sign-in clients. Local live acceptance uses a separate sender web client in the same project by owner direction. Owner-operated Google consent and explicit confirmation of the verification destination remain required. No real verification email was sent. Current approved quota baselines remain 500 personal Gmail and 2,000 eligible paid Workspace messages per rolling 24 hours, subject to lower provider restrictions.
 
 Desktop and mobile evidence from the synthetic signed-in browser suite is in the ignored `frontend/.test-work/phase-5/` directory. The completion checks below distinguish hosted Supabase and synthetic Google acceptance.
 
-## Live acceptance blocker
+## Live acceptance status
 
-The existing BulkMailer Google Cloud project has an External audience and is In production. Its Mail access client still has the legacy localhost callback and a Vercel browser origin. Google configures publishing status at the project level. An additional client in this project would share its production audience. Moving the project to Testing would also change the configuration used by the Supabase sign-in clients. The owner directed that no new project be created. Live sender acceptance is blocked until an existing separate Testing project is available or the owner revises the requirements.
+The existing BulkMailer Google Cloud project has an External audience and is In production. The owner authorized proceeding within this project. The Gmail API is enabled. The new BulkMailer Gmail Senders web client has one authorized redirect URI, `http://127.0.0.1:3000/api/auth/gmail/callback`, and no browser origins. The legacy Mail access and Supabase clients were left intact. The local-only client uses the existing project audience. Publishing status and project-wide consent settings were preserved.
 
-Next.js at `http://127.0.0.1:3000/` and Express at `http://127.0.0.1:4000/health` both returned HTTP 200 locally. The registered sender callback must match `http://127.0.0.1:3000/api/auth/gmail/callback` for this origin. Live granted scopes, sender lifecycle, callback logging and Gmail verification remain unverified. No verification email was sent. The existing hosted, synthetic Google and browser results still apply to the unchanged implementation.
+Next.js at `http://127.0.0.1:3000/` and Express at `http://127.0.0.1:4000/health` both returned HTTP 200 before the sender settings were added. The sender credentials and new encryption key were written to the ignored Express environment. The execution environment rejected the backend restart. Live granted scopes, sender lifecycle, callback logging and Gmail verification remain unverified. The existing hosted, synthetic Google and browser results still apply to the application code.
 
 ## Regression results
 
