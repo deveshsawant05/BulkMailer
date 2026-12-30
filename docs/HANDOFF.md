@@ -8,9 +8,13 @@ Phase 5 development acceptance is complete. The owner completed live Google cons
 
 Supabase application sign-in, templates, campaign drafts and dashboard data remain on their established paths. Public deployment and push require separate owner authorization. [Roadmap](ROADMAP.md), [UI standard](UI_UX.md)
 
+## Phase 8
+
+Phase 8 is authorized and in progress. Local attachment input validation, deterministic filename matching and MIME body estimates pass backend tests. Campaign integration, infrastructure and acceptance remain pending. [Phase 8 progress](phases/phase-8-progress.md)
+
 ## Phase 7
 
-Phase 7 development acceptance is complete. The recipient library lives at `/recipients`. Campaign detail owns the draft spreadsheet, mappings and personalized previews. Hosted development database migration `20261229000700` is recorded and the fixture accounts were cleaned up. Keep verified TLS and the restricted database logins. Review the [Phase 7 evidence](phases/phase-7-completion.md), including the processing safeguards and remaining suppression decisions. The comprehensive authenticated redesign stays deferred. Phase 8 requires separate approval.
+Phase 7 development acceptance is complete. The recipient library lives at `/recipients`. Campaign detail owns the draft spreadsheet, mappings and personalized previews. Hosted development database migration `20261229000700` is recorded and the fixture accounts were cleaned up. Keep verified TLS and the restricted database logins. Review the [Phase 7 evidence](phases/phase-7-completion.md), including the processing safeguards and remaining suppression decisions. The comprehensive authenticated redesign stays deferred.
 
 ## Phase 6
 

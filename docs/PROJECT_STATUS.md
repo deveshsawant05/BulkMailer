@@ -4,6 +4,7 @@ BulkMailer is a pre-release app for preparing personalized email campaigns. The 
 
 | Area | Status |
 | --- | --- |
+| Campaign attachments | Phase 8 is in progress. Backend validation, filename matching and size estimates have local test evidence. [Phase 8 progress](phases/phase-8-progress.md) |
 | Repository and tooling | Independent npm packages for Next.js in `frontend/` and Express in `backend/`. New TypeScript modules use strict checks. |
 | Recipients and personalization | Phase 7 development acceptance is complete for owned contacts, lists, tags, custom fields, CSV workflows and independent draft workbooks. Development Supabase records migration `20261229000700`. [Phase 7 evidence](phases/phase-7-completion.md) |
 | Templates and campaign drafts | Phase 6 development acceptance is complete. The development database has the Phase 6 migration. [Phase 6 evidence](phases/phase-6-completion.md) |
