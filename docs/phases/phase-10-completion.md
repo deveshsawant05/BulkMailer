@@ -19,7 +19,7 @@
 | Chromium | 39 passed and one optional live editor test skipped in the full run. Its Phase 10 test exposed a missing confirmation mode field. The corrected Phase 10 flow then passed targeted Chromium runs. |
 | Compilation security | PASS, 14 tests across Turbopack and Webpack. |
 | Frontend tooling | PASS, production build and type checking. Lint has one existing owner capture-config warning. Full formatting check reports eight existing owner-worktree paths. |
-| Supply chain and workflow | PASS, both npm audits reported zero vulnerabilities and actionlint passed. |
+| Supply chain and workflow | PASS, both npm audits reported zero vulnerabilities. Actionlint, Gitleaks history and Phase 10 commit scans, and the Phase 10 Git whitespace check passed. |
 
 ## Remaining acceptance
 

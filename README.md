@@ -1,6 +1,6 @@
 # BulkMailer
 
-BulkMailer is a pre-release app for reusable email templates and personalized campaign drafts. It supports Supabase sign-in, email verification and recovery, Google sign-in, separate Gmail sender authorization, template editing in Unlayer, and basic dashboard statistics. Express owns application data persistence. Delivery, scheduling and workers remain pending. The app is offline for public use and public deployment is blocked by [open security findings](docs/SECURITY_FINDINGS.md).
+BulkMailer is a pre-release app for reusable email templates and personalized campaigns. It supports Supabase sign-in, email verification and recovery, Google sign-in, separate Gmail sender authorization, template editing in Unlayer, and basic dashboard statistics. Express owns application data persistence. Development delivery uses a local worker and EC2 Redis. Hosted and live delivery acceptance remain open, and public deployment is blocked by [open security findings](docs/SECURITY_FINDINGS.md).
 
 ## Local setup
 
@@ -12,7 +12,7 @@ The Next.js application lives in `frontend/` and uses the Supabase Auth project 
 4. Verify the Supabase key type before running the app or building with real configuration. Keep credentials out of Git, logs, and coding-agent conversations. Use an authorized private channel when you need to share them.
 5. From `frontend/`, run `npm run dev -- --hostname 127.0.0.1 --port 3000` for the usual development origin. Enable Google in Supabase, add `http://127.0.0.1:3000/auth/callback`, `http://127.0.0.1:3000/auth/verify/link`, and `http://127.0.0.1:3000/auth/recovery/link` to the Supabase redirect allowlist, and register your Supabase project's OAuth callback with Google. Keep the Google client secret in Supabase. [Auth configuration](docs/AUTH_DEPLOYMENT.md)
 
-From `frontend/`, use `npm run lint` and `npm run build` to check changes. Campaigns can be saved as drafts. Sending is paused while the delivery workflow is being redesigned.
+From `frontend/`, use `npm run lint` and `npm run build` to check changes. Campaigns can be saved as drafts. Delivery is disabled by default.
 
 Application registration, login, and recovery use the trusted `AUTH_APP_ORIGIN`. Configure it and a separate recovery signing key privately with [the frontend environment example](frontend/.env.example). For local authentication testing and hosted release prerequisites, use the [testing guide](docs/TESTING.md) and [authentication configuration guide](docs/AUTH_DEPLOYMENT.md).
 

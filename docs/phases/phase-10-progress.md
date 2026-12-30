@@ -1,6 +1,6 @@
 # Phase 10 progress
 
-Phase 10 development delivery is implemented in the working tree. Hosted and controlled live acceptance remain open. The previous Phase 9 acceptance checkpoint is `78c052f`. The MIME and Gmail transport foundation began at `2ce31f2`.
+Phase 10 development delivery is committed locally at `b1ffbc1`. Hosted and controlled live acceptance remain open. The previous Phase 9 acceptance checkpoint is `78c052f`. The MIME and Gmail transport foundation began at `2ce31f2`. [Acceptance report](phase-10-completion.md)
 
 ## Delivery workflow
 
