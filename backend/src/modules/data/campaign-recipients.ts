@@ -54,6 +54,11 @@ const snapshot = z.object({
   status: z.string(),
 });
 
+function isActiveCommonFile(file: { common: boolean; state: string }, status: string) {
+  // Draft files retain deletion metadata for cleanup and existing personalized mappings.
+  return file.common && !(status === "DRAFT" && ["deleting", "expired"].includes(file.state));
+}
+
 export function legacyEmails(emails: string[]) {
   return [
     ...new Set(
@@ -295,7 +300,7 @@ async function reviewCampaign(query: Query, owner: string, id: string) {
     issue("recipients", "Reduce the workbook to the development row limit.");
   if (files.filter((file) => file.common && file.available).length < campaign.common_replacements)
     issue("attachments", "Replace the common files from the source campaign.");
-  if (files.some((file) => file.common && !file.available))
+  if (files.some((file) => isActiveCommonFile(file, campaign.status) && !file.available))
     issue("attachments", "Replace unavailable common attachments.");
 
   const counts = {
@@ -540,7 +545,9 @@ export function campaignRecipientRoutes(
       const files = await campaignFiles(query, id);
       const mapping = (await campaignAttachmentMappings(query, id, recipientId))[0];
       const ids = new Set(mapping?.ids);
-      const attachments = files.filter((file) => file.common || ids.has(file.id));
+      const attachments = files.filter(
+        (file) => isActiveCommonFile(file, campaign.status) || ids.has(file.id),
+      );
       for (const file of attachments)
         if (!file.available) personalized.issues.push("An assigned attachment is unavailable.");
       return {

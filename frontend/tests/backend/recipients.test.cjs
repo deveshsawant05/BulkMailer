@@ -694,7 +694,7 @@ test("campaign workbook parses and persists 5,000 synthetic messages", async (t)
 });
 
 test("campaign preparation validates ownership, suppression, revisions and current review evidence", async (t) => {
-  const { call, sql, execute } = await fixture(t);
+  const { call, sql, execute, upload } = await fixture(t);
   const campaign = await call("campaigns", "POST", {
     name: "Preparation fixture",
     subject_template: "Hello {{name}}",
@@ -741,9 +741,68 @@ test("campaign preparation validates ownership, suppression, revisions and curre
   let review = await call(path + "/validation");
   assert.equal(review.errorCount, 0);
   assert.equal(review.sender.displayName, "Fixture From");
-  const evidence = review.evidence;
+  const beforeAttachment = review.evidence;
+  await call(
+    path + "/prepared",
+    "POST",
+    { evidence: beforeAttachment, acknowledged: false },
+    owner,
+    400,
+  );
+  await call(path + "/prepared", "POST", { evidence: beforeAttachment, acknowledged: true });
+  assert.equal((await call(path)).status, "DRAFT");
+  const attachments = path + "/attachments";
+  const file = await upload(attachments, "review.txt", "First file", { common: true });
+  await call(
+    path + "/prepared",
+    "POST",
+    { evidence: beforeAttachment, acknowledged: true },
+    owner,
+    409,
+  );
+  const beforeRemoval = (await call(path + "/validation")).evidence;
+  await call(attachments + "/" + file.id, "DELETE");
+  await call(
+    path + "/prepared",
+    "POST",
+    { evidence: beforeRemoval, acknowledged: true },
+    owner,
+    409,
+  );
+  const afterRemoval = await call(path + "/recipient-preview", "POST", {
+    recipientId: saved.rows[0].id,
+  });
+  assert.deepEqual(afterRemoval.attachments, []);
+  await sql.query("select public.finish_expired_attachment($1)", [file.id]);
+  const afterCleanup = await call(path + "/recipient-preview", "POST", {
+    recipientId: saved.rows[0].id,
+  });
+  assert.deepEqual(afterCleanup.attachments, []);
+  const beforeReplacement = (await call(path + "/validation")).evidence;
+  const replacement = await upload(attachments, "review.txt", "Replacement file", { common: true });
+  await call(
+    path + "/prepared",
+    "POST",
+    { evidence: beforeReplacement, acknowledged: true },
+    owner,
+    409,
+  );
+  const evidence = (await call(path + "/validation")).evidence;
+  const afterReplacement = await call(path + "/recipient-preview", "POST", {
+    recipientId: saved.rows[0].id,
+  });
+  assert.deepEqual(
+    afterReplacement.attachments.map(({ id }) => id),
+    [replacement.id],
+  );
+  const duplicate = await call(path + "/duplicate", "POST");
+  const required = await sql.query("select common_replacements from public.campaigns where id=$1", [
+    duplicate.id,
+  ]);
+  assert.equal(required.rows[0].common_replacements, 1);
   await call(path + "/prepared", "POST", { evidence, acknowledged: false }, owner, 400);
   await call(path + "/prepared", "POST", { evidence, acknowledged: true });
+  assert.equal((await call(path)).status, "DRAFT");
   await call("recipient-suppressions", "POST", { email: "HIDDEN@example.test", reason: "opt_out" });
   assert.deepEqual((await call("recipient-suppressions", "GET", undefined, other)).items, []);
   await call(path + "/prepared", "POST", { evidence, acknowledged: true }, owner, 409);

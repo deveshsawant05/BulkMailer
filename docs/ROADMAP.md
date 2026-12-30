@@ -11,7 +11,7 @@
 | 6 | Templates and editors, safe previews, campaign snapshots and managed S3 images. Development acceptance complete. [Phase 6 evidence and release gates](phases/phase-6-completion.md) |
 | 7 | Reusable recipients, CSV import and export, campaign workbooks and recipient-specific previews. Development acceptance complete. [Phase 7 evidence](phases/phase-7-completion.md) |
 | 8 | Campaign attachments and spreadsheet mapping. Development acceptance complete, including hosted migration, private S3, isolation and quota concurrency. |
-| 9 | Campaign preparation and management implemented locally. Hosted migration is applied. Hosted runtime acceptance remains open. [Phase 9 verification](phases/phase-9-progress.md) |
+| 9 | Campaign preparation and management development acceptance is complete. Delivery-time revalidation belongs to Phase 10. [Phase 9 verification](phases/phase-9-progress.md) |
 | 10 | Delivery engine and isolated worker after core campaign flows. |
 | 11 | Scheduling, quotas, and reliability on top of the delivery engine. |
 | 12 | Infrastructure and CI/CD deployment once service boundaries and release checks are ready. |

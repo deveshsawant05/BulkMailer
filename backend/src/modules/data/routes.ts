@@ -340,7 +340,8 @@ export function dataRoutes(
               sender_display_name=source.sender_display_name,
               common_replacements=greatest(source.common_replacements, (
                 select count(*)::int from public.campaign_attachments a
-                where a.campaign_id=source.id and a.is_common and a.state in ('ready','expired')
+                where a.campaign_id=source.id and a.is_common
+                  and (a.state='ready' or (a.state='expired' and source.status<>'DRAFT'))
               ))
             from public.campaigns as source
             where source.id=$1 and draft.id=$2 and draft.user_id=$3

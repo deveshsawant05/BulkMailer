@@ -675,8 +675,11 @@ test("campaign attachments upload files and a folder, show mapping status and su
   await writeFile(directory + "/invoice.txt", "Synthetic folder invoice");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin + "/campaigns/" + senderId);
-  await page.getByRole("button", { name: "Recipients", exact: true }).click();
   const importer = page.getByText("Paste rows or import CSV", { exact: true });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Recipients", exact: true }).click();
+    await expect(importer).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await importer.click();
   const csv = page.getByLabel("Upload UTF-8 CSV");
   await expect(csv).toBeEnabled();
@@ -1106,6 +1109,47 @@ test("5,000-row workbook remains paginated and supports editing and focused prev
     contentType: "application/json",
   });
   console.log("5,000-row browser timings", { importMs, editMs, saveMs, previewMs });
+});
+
+test("oversized recipient edit stays unsaved and can be corrected", async ({ page, context }) => {
+  await signIn(context);
+  preparation = { step: 0, revision: 0 };
+  attachmentFiles.clear();
+  attachmentMappings.clear();
+  revision = 0;
+  savedRows = Array.from({ length: 250 }, (_, index) => ({
+    id: randomUUID(),
+    email: `r${index}@example.test`,
+    included: true,
+    values: { postal: "x".repeat(3800) },
+  }));
+  const cap = 960 * 1024;
+  const size = Buffer.byteLength(JSON.stringify({ rows: savedRows, mappings: {}, revision }));
+  for (let index = 0; index < Math.floor((cap - size) / 200); index++) {
+    savedRows[index + 1].values.postal += "x".repeat(200);
+  }
+  const spare = (cap - size) % 200;
+  expect(spare).toBeGreaterThanOrEqual(0);
+  expect(3800 + spare + 1).toBeLessThanOrEqual(4096);
+  const atLimit = "x".repeat(3800 + spare);
+  const oversized = atLimit + "y";
+  await page.goto(origin + "/campaigns/" + senderId);
+  const first = page.getByLabel("postal for row 1", { exact: true });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Recipients", exact: true }).click();
+    await expect(first).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await first.fill(oversized);
+  await expect(page.getByRole("alert").filter({ hasText: "960 KiB" })).toBeVisible();
+  await expect(page.getByText("Recipients saved", { exact: true })).toHaveCount(0);
+  await expect(first).toHaveValue(oversized);
+  expect(revision).toBe(0);
+  expect(savedRows[0].values.postal).toBe("x".repeat(3800));
+  await first.fill(atLimit);
+  await expect(page.getByText("Recipients saved", { exact: true })).toBeVisible();
+  expect(revision).toBe(1);
+  expect(savedRows).toHaveLength(250);
+  expect(savedRows[0].values.postal).toBe(atLimit);
 });
 
 test("owner can add and remove suppression with native POST", async ({ page, context }) => {

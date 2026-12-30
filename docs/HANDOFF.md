@@ -10,7 +10,7 @@ Supabase application sign-in, templates, campaign drafts and dashboard data rema
 
 ## Phase 9
 
-Phase 9 adds the resumable preparation wizard, independent draft saves, Gmail sender selection, CC and BCC, owner suppressions, recipient previews and current-evidence review. Hosted development records migration `20261229000902`. Hosted catalog and anonymous PostgREST checks passed. Hosted runtime checks require the project CA and a verified connection using the restricted logins. [Phase 9 verification](phases/phase-9-progress.md)
+Phase 9 adds the resumable preparation wizard, independent draft saves, Gmail sender selection, CC and BCC, owner suppressions, recipient previews and current-evidence review. Phase 9 development acceptance is complete. Hosted development records all three Phase 9 migrations through `20261229000902`. Both restricted direct logins passed verified TLS with the existing project CA in `NODE_EXTRA_CA_CERTS` before Node startup. Hosted role isolation, PostgREST and draft concurrency passed. Phase 10 requires independent delivery-time revalidation and separate implementation authorization. [Phase 9 verification](phases/phase-9-progress.md)
 
 ## Phase 8
 
