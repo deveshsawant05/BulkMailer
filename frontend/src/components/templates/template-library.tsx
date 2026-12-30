@@ -215,6 +215,12 @@ export function TemplateLibrary({
                 </a>
                 {!library && (
                   <>
+                    <Link
+                      className="mail-action"
+                      href={`/campaigns/create?template=${template.id}`}
+                    >
+                      Start campaign
+                    </Link>
                     <Link className="mail-action" href={"/templates/" + template.id + "/edit"}>
                       Edit
                     </Link>

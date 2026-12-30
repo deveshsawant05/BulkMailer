@@ -238,7 +238,7 @@ paths:
         "200": { description: Owned campaigns in the data array. }
     post:
       security: [{ SupabaseBearer: [] }]
-      description: Draft creation also accepts recipient_sources containing contacts and lists UUID arrays. Express resolves them in the draft transaction.
+      description: A name is sufficient to create a draft. If legacy custom content is supplied, both subject and body are required. Express resolves any recipient_sources in the draft transaction.
       requestBody:
         required: true
         content:
@@ -258,6 +258,14 @@ paths:
                 recipient_sources: { $ref: "#/components/schemas/ContactSources" }
       responses:
         "200": { description: Atomically created draft and recipient snapshots in data. }
+  /api/v1/campaigns/{id}/duplicate:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      security: [{ SupabaseBearer: [] }]
+      description: Creates an independent draft from saved campaign content and recipient rows. File name requests are retained for remapping. Campaign file uploads and assignments must be replaced.
+      responses:
+        "200": { description: New draft in data. }
+        "404": { description: Source campaign unavailable to the caller. }
   /api/v1/campaigns/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:

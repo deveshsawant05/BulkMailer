@@ -8,6 +8,10 @@ Phase 5 development acceptance is complete. The owner completed live Google cons
 
 Supabase application sign-in, templates, campaign drafts and dashboard data remain on their established paths. Public deployment and push require separate owner authorization. [Roadmap](ROADMAP.md), [UI standard](UI_UX.md)
 
+## Phase 9
+
+Phase 9 is in progress. Campaigns accept a name-only draft, personal templates can start a prefilled draft, and campaign detail can duplicate saved content and recipient rows. A duplicate requires its own uploads and assignment review. The integrated wizard, final eligibility and release checks remain open. [Phase 9 progress](phases/phase-9-progress.md)
+
 ## Phase 8
 
 Phase 8 development acceptance is complete for campaign file uploads, recipient spreadsheet mapping, private reads, quota and cleanup. Hosted Supabase records migration `20261229000800`. Sydney S3, authenticated PostgREST denial and hosted quota concurrency passed. Configure a dedicated maintenance database login before scheduling hosted cleanup. [Phase 8 evidence](phases/phase-8-progress.md) · [Attachment storage](ATTACHMENT_STORAGE.md)

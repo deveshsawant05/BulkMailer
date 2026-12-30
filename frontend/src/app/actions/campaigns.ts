@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { businessRequest, persistenceResult } from "@/lib/backend/client";
 
 type CampaignInput = {
@@ -39,11 +40,20 @@ function parseRecipients(recipientsStr?: string) {
 
 export async function createCampaign(input: CampaignInput) {
   try {
-    if (!input.name || (!input.template_id && (!input.subject_template || !input.body_template))) {
+    if (!input.name.trim()) {
       return {
         success: false,
-        error: "Campaign name, subject, and body are required.",
+        error: "Campaign name is required.",
       };
+    }
+    const hasCustomContent =
+      input.subject_template !== undefined || input.body_template !== undefined;
+    if (
+      !input.template_id &&
+      hasCustomContent &&
+      (!input.subject_template || !input.body_template)
+    ) {
+      return { success: false, error: "Provide both a subject and body for custom content." };
     }
 
     const data = await businessRequest(persistenceResult.campaign, "campaigns", "POST", {
@@ -65,6 +75,42 @@ export async function createCampaign(input: CampaignInput) {
       error: error instanceof Error ? error.message : "Failed to create campaign.",
     };
   }
+}
+
+export async function createCampaignFromForm(
+  sources: CampaignInput["recipient_sources"],
+  _state: { error: string },
+  form: FormData,
+) {
+  const recipients = String(form.get("recipients") ?? "");
+  const result = await createCampaign({
+    name: String(form.get("name") ?? ""),
+    description: String(form.get("description") ?? ""),
+    template_id: String(form.get("template_id") ?? ""),
+    gmail_connection_id: String(form.get("gmail_connection_id") ?? ""),
+    recipients,
+    recipient_sources: sources,
+  });
+  if (!result.success || !result.data)
+    return { error: result.error ?? "Failed to create campaign." };
+  redirect(sources || !recipients.trim() ? `/campaigns/${result.data.id}` : "/campaigns");
+}
+
+export async function duplicateCampaign(id: string, _state: { error: string }) {
+  let destination: string;
+  try {
+    const campaign = await businessRequest(
+      persistenceResult.campaign,
+      `campaigns/${encodeURIComponent(id)}/duplicate`,
+      "POST",
+    );
+    destination = `/campaigns/${campaign.id}`;
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to duplicate campaign." };
+  }
+  revalidatePath("/campaigns");
+  revalidatePath("/dashboard");
+  redirect(destination);
 }
 
 export async function getCampaigns() {

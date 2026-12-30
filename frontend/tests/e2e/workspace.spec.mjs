@@ -6,6 +6,7 @@ import { availablePort, sandbox, waitFor } from "../fixtures/next-sandbox.cjs";
 
 const owner = "695c8861-286a-4480-b4be-8197956cd88a";
 const senderId = "c5ce4103-01fa-49e6-875d-ab1e89d36996";
+const copyId = "06b7f0d0-3b44-4b42-8275-13c6a82e07fc";
 const templateId = "65373bf8-3349-4261-a5e9-c88e493eed85";
 const now = "2026-01-01T00:00:00.000Z";
 const user = {
@@ -253,13 +254,17 @@ test.beforeAll(async () => {
           },
         ];
         break;
+      case "/api/v1/campaigns/" + senderId + "/duplicate":
+        if (req.method !== "POST") return res.writeHead(405).end("{}");
+      // The duplication response has the same shape as a campaign read.
+      case "/api/v1/campaigns/" + copyId:
       case "/api/v1/campaigns/" + senderId:
         data = {
-          id: senderId,
+          id: req.url.endsWith(senderId) ? senderId : copyId,
           user_id: owner,
           template_id: templateId,
           gmail_connection_id: null,
-          name: "Fixture snapshot",
+          name: req.url.endsWith(senderId) ? "Fixture snapshot" : "Fixture snapshot (copy)",
           description: "",
           status: "DRAFT",
           subject_template: template.subject_template,
@@ -454,6 +459,52 @@ test("campaign draft saves from the standard form without a sender", async ({ pa
   await expect(page).toHaveURL(origin + "/campaigns");
   expect(draft.gmail_connection_id).toBeNull();
   expect(draft.recipients).toEqual(["first@example.test"]);
+});
+
+test("campaign creation accepts a name alone at desktop and mobile sizes", async ({
+  page,
+  context,
+}) => {
+  await signIn(context);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(origin + "/campaigns/create");
+    await page.getByLabel("Name", { exact: false }).fill("Name-only draft");
+    await page.screenshot({ path: `.test-work/phase-9/create-${width}.png`, fullPage: true });
+    await page.getByRole("button", { name: "Save as Draft" }).click();
+    await expect(page).toHaveURL(origin + "/campaigns/" + senderId);
+    expect(draft.template_id).toBeNull();
+    expect(draft.gmail_connection_id).toBeNull();
+    expect(draft.recipients).toEqual([]);
+  }
+});
+
+test.describe("campaign creation without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("submits the signed-in draft form", async ({ page, context }) => {
+    await signIn(context);
+    await page.goto(origin + "/campaigns/create");
+    await page.getByLabel("Name", { exact: false }).fill("Native draft");
+    await page.getByRole("button", { name: "Save as Draft" }).click();
+    await expect(page).toHaveURL(origin + "/campaigns/" + senderId);
+    expect(draft.name).toBe("Native draft");
+  });
+});
+
+test("personal templates prefill campaign creation and duplicate opens the copy", async ({
+  page,
+  context,
+}) => {
+  await signIn(context);
+  await page.goto(origin + "/templates");
+  await page.getByRole("link", { name: "Start campaign" }).first().click();
+  await expect(page.getByLabel("Template (optional)")).toHaveValue(templateId);
+  await expect(page.getByLabel("Subject preview")).toHaveValue(template.subject_template);
+  await page.goto(origin + "/campaigns/" + senderId);
+  await page.getByRole("button", { name: "Duplicate", exact: true }).click();
+  await expect(page).toHaveURL(origin + "/campaigns/" + copyId);
+  await expect(page.getByRole("heading", { name: "Fixture snapshot (copy)" })).toBeVisible();
 });
 
 test("contacts import preview, exclusions and workspace at desktop and mobile widths", async ({

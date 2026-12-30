@@ -61,3 +61,7 @@ Express validates PNG or JPEG, normalizes with metadata removed, caps uploads at
 The Visual editor runs on a separate browser origin. Local HTTP uses different loopback hostnames for the app and editor. For production configure `NEXT_PUBLIC_VISUAL_EDITOR_ORIGIN` as a separate HTTPS hostname, route only the two Visual editor assets there and keep app authentication cookies host-only. The proxy fails closed for editor files on the primary app hostname. The iframe bridge validates the sender origin, source window, and message type. It carries synthetic merge definitions and editor content without bearer tokens. Rendered email previews use a separate sandbox with scripts disabled.
 
 Before release, schedule cleanup with the maintenance roles, monitor failed runs and pending reservations, and configure AWS cost monitoring for S3 and CloudFront. Verify the Unlayer plan and production editor isolation on the deployed hostnames. [Phase 6 acceptance](phases/phase-6-completion.md)
+
+## Campaign draft creation and duplication
+
+Next.js submits draft creation through a server action. Express resolves owned template and recipient sources and persists snapshots in one application transaction. Duplication locks the owned source and copies composition, recipient rows and inline image references. Campaign files and confirmed assignments start empty on the copy.

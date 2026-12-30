@@ -144,6 +144,42 @@ async function fixture(t, port) {
 
 const row = (address, values = {}, included = true) => ({ email: address, values, included });
 
+test("name-only drafts and independent campaign duplication respect ownership", async (t) => {
+  const { call, upload } = await fixture(t);
+  const draft = await call("campaigns", "POST", { name: "Fixture" });
+  assert.equal(draft.subject_template, "");
+  assert.equal(draft.body_template, "");
+  assert.equal(draft.gmail_connection_id, null);
+  const template = await call("templates", "POST", {
+    name: "Fixture template",
+    subject_template: "Hello",
+    body_template: "<p>Fixture body</p>",
+  });
+  await call(`campaigns/${draft.id}/template`, "PUT", { template_id: template.id });
+  const path = `campaigns/${draft.id}`;
+  const workbook = await call(`${path}/recipients`, "PUT", {
+    revision: 0,
+    mappings: {},
+    rows: [row(email, { attachment_file_names: "fixture.txt", reference: "001" })],
+  });
+  await upload(`${path}/attachments`, "fixture.txt", "fixture", { common: true });
+  await call(`${path}/duplicate`, "POST", undefined, other, 404);
+
+  const copy = await call(`${path}/duplicate`, "POST");
+  const copyPath = `campaigns/${copy.id}`;
+  assert.notEqual(copy.id, draft.id);
+  assert.equal(copy.status, "DRAFT");
+  assert.equal(copy.name, "Fixture (copy)");
+  assert.equal(copy.recipient_count, 1);
+  assert.equal(copy.source_template_name, "Fixture template");
+  assert.equal(copy.body_template, "<p>Fixture body</p>");
+  const copied = await call(`${copyPath}/recipients`);
+  assert.notEqual(copied.rows[0].id, workbook.rows[0].id);
+  assert.deepEqual(copied.rows[0].values, workbook.rows[0].values);
+  const files = await call(`${copyPath}/attachments`);
+  assert.deepEqual(files.files, []);
+});
+
 test("recipient API imports, protects reusable data and renders independent draft snapshots", async (t) => {
   const { call, sql, execute } = await fixture(t);
   const csv = await call("recipients/parse", "POST", {

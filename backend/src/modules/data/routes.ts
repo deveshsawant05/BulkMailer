@@ -248,6 +248,8 @@ export function dataRoutes(
       const source = input.template_id
         ? await sourceTemplate(query, owner, input.template_id)
         : null;
+      const hasCustomContent =
+        input.subject_template !== undefined || input.body_template !== undefined;
       const { rows } = await query(
         `select ${campaignColumns} from public.create_campaign_draft($1,$2,$3,$4,$5,$6,$7)`,
         [
@@ -255,8 +257,12 @@ export function dataRoutes(
           input.description ?? "",
           input.template_id ?? null,
           input.gmail_connection_id ?? null,
-          source?.subject_template ?? checked(subject, input.subject_template),
-          safeEmail(source?.body_template ?? checked(text.min(1), input.body_template)),
+          source?.subject_template ??
+            (hasCustomContent ? checked(subject, input.subject_template) : ""),
+          safeEmail(
+            source?.body_template ??
+              (hasCustomContent ? checked(text.min(1), input.body_template) : ""),
+          ),
           emails,
         ],
       );
@@ -280,6 +286,61 @@ export function dataRoutes(
             source,
           )
         : saved;
+    }),
+  );
+  router.post(
+    "/campaigns/:id/duplicate",
+    route(async (query, owner, request) => {
+      const sourceId = rowId(request);
+      first(
+        (
+          await query("select id from public.campaigns where user_id=$1 and id=$2 for share", [
+            owner,
+            sourceId,
+          ])
+        ).rows,
+      );
+      const { rows } = await query(
+        `insert into public.campaigns (
+          user_id, name, description, template_id, gmail_connection_id, subject_template,
+          body_template, recipient_count
+        )
+        select user_id, left(name, 1017) || ' (copy)', description, template_id, gmail_connection_id,
+          subject_template, body_template,
+          (select count(*)::int from public.campaign_recipients where campaign_id=$2 and included)
+        from public.campaigns where user_id=$1 and id=$2
+        returning id`,
+        [owner, sourceId],
+      );
+      const { id } = z.object({ id: uuid }).parse(first(rows));
+      await query(
+        `insert into public.campaign_recipients
+          (campaign_id, row_index, recipient_email, variables, included, cc, bcc)
+        select $2, row_index, recipient_email, variables, included, cc, bcc
+        from public.campaign_recipients where campaign_id=$1 order by row_index`,
+        [sourceId, id],
+      );
+      await query(
+        `insert into public.image_references (image_id, campaign_id)
+        select image_id, $2 from public.image_references where campaign_id=$1 order by image_id`,
+        [sourceId, id],
+      );
+      return first(
+        (
+          await query(
+            `update public.campaigns as draft
+            set source_template_name=source.source_template_name,
+              variable_definitions=source.variable_definitions, recipient_mappings=source.recipient_mappings
+            from public.campaigns as source
+            where source.id=$1 and draft.id=$2 and draft.user_id=$3
+            returning ${campaignColumns
+              .split(", ")
+              .map((column) => `draft.${column}`)
+              .join(", ")}`,
+            [sourceId, id, owner],
+          )
+        ).rows,
+      );
     }),
   );
   router.put(

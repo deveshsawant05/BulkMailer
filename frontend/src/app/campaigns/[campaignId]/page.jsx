@@ -11,6 +11,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import "../../recipients/recipients.css";
 import { getCampaignById } from "@/app/actions/campaigns";
 import { getCampaignAttachments } from "@/app/actions/campaign-attachments";
+import { DuplicateCampaignForm } from "@/components/campaigns/duplicate-campaign-form";
 
 const statusStyles = {
   DRAFT:
@@ -61,6 +62,7 @@ export default async function CampaignDetailsPage({ params }) {
               >
                 {status}
               </Badge>
+              <DuplicateCampaignForm campaignId={campaign.id} />
             </>
           )}
         </div>
