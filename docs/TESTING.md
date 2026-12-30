@@ -37,6 +37,8 @@ Backend tests verify configuration, HTTP headers and errors, forged identity, pr
 
 ## Hosted provider verification
 
+Phase 8 uses signed-in Chromium fixtures for the attachment workspace and disposable PostgreSQL 17 for real concurrent reservation tests. Build the backend first, then run the cross-service suite with separate fresh fixture clusters for `BULKMAILER_TEST_IMAGE_POSTGRES_PORT` and `BULKMAILER_TEST_RECIPIENT_POSTGRES_PORT`. The migrations create cluster-wide roles. Live S3 uses small synthetic objects under the private prefix. Hosted Supabase migration and PostgREST acceptance require a development admin session. [Phase 8 evidence](phases/phase-8-progress.md)
+
 Run the optional real-driver probe from `backend/` after `npm run build`. Set `BULKMAILER_TEST_POSTGRES_BIN` to a PostgreSQL 17 bin directory containing `initdb`, `pg_ctl` and `postgres`, then run `node --test tests/postgres.probe.cjs`. The probe creates a fresh temporary cluster, listens on loopback only and generates synthetic passwords in the fixture. It exercises migrated PostgreSQL through both real driver pools and cleans up its cluster. Ordinary application startup and the PGlite suites have no dependency on these binaries.
 
 The production browser suite checks that login and signup submit via native POST with JavaScript disabled. It intercepts the request before it reaches the server. Synthetic credentials remain in the request body and off the URL. The offline suite does not verify provider email links, session lifecycle or PostgREST grants.

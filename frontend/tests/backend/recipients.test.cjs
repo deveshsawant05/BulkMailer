@@ -71,9 +71,23 @@ async function fixture(t, port) {
       };
     },
   };
+  const objects = new Map();
+  const failures = { put: false };
   const app = createApp({
     database,
     logger,
+    attachmentStorage: {
+      async put(key, bytes) {
+        objects.set(key, bytes);
+        if (failures.put) throw Error("Synthetic ambiguous write");
+      },
+      async get(key) {
+        return objects.get(key);
+      },
+      async remove(key) {
+        objects.delete(key);
+      },
+    },
     verifyUser: async (token) => {
       const account = token.split(".")[1];
       return [owner, other].includes(account)
@@ -96,7 +110,36 @@ async function fixture(t, port) {
     assert.equal(response.headers.get("cache-control"), "no-store");
     return body.data ?? body.error?.code;
   }
-  return { call, sql, execute };
+  async function upload(
+    path,
+    filename,
+    content,
+    { common = false, relativePath = null, expected = 201 } = {},
+  ) {
+    const response = await fetch(origin + "/api/v1/" + path, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer fixture." + owner + ".signature",
+        "content-type": "application/octet-stream",
+        "x-attachment-metadata": encodeURIComponent(
+          JSON.stringify({ filename, common, relativePath }),
+        ),
+      },
+      body: Buffer.from(content),
+    });
+    assert.ok([expected].flat().includes(response.status), String(response.status));
+    const result = await response.json();
+    return result.data ?? result.error?.code;
+  }
+  function download(path, file, account = owner, preview = false) {
+    return fetch(
+      origin + "/api/v1/" + path + "/" + file + "/content" + (preview ? "?preview=1" : ""),
+      {
+        headers: { authorization: "Bearer fixture." + account + ".signature" },
+      },
+    );
+  }
+  return { call, sql, execute, upload, download, objects, failures };
 }
 
 const row = (address, values = {}, included = true) => ({ email: address, values, included });
@@ -343,13 +386,170 @@ test("recipient API imports, protects reusable data and renders independent draf
 });
 
 const port = process.env.BULKMAILER_TEST_RECIPIENT_POSTGRES_PORT;
+
+test("campaign attachments preserve stable IDs, enforce isolation and retain unavailable metadata", async (t) => {
+  const { call, sql, execute, upload, download, objects, failures } = await fixture(t);
+  const create = (name) =>
+    call("campaigns", "POST", {
+      name,
+      subject_template: "Fixture",
+      body_template: "<p>Fixture</p>",
+    });
+  const campaign = await create("Attachment fixture");
+  const unrelated = await create("Separate attachment fixture");
+  const path = "campaigns/" + campaign.id;
+  const attachments = path + "/attachments";
+  const initial = await call(path + "/recipients", "PUT", {
+    revision: 0,
+    mappings: {},
+    rows: [
+      row("alpha@example.test", {
+        attachment_file_names: "June/invoice.txt; policy.txt",
+        postal: "0001",
+      }),
+      row("beta@example.test", { attachment_file_names: "invoice.txt" }),
+      row("excluded@example.test", { attachment_file_names: "missing.txt" }, false),
+    ],
+  });
+  const [alpha, beta, excluded] = initial.rows;
+  const common = await upload(attachments, "cover.txt", "Cover text", { common: true });
+  const first = await upload(attachments, "invoice.txt", "First invoice", {
+    relativePath: "June/invoice.txt",
+  });
+  const second = await upload(attachments, "invoice.txt", "Second invoice", {
+    relativePath: "July/invoice.txt",
+  });
+  const policy = await upload(attachments, "policy.txt", "Policy");
+  const foreign = await upload(
+    "campaigns/" + unrelated.id + "/attachments",
+    "foreign.txt",
+    "Foreign",
+  );
+  await upload(attachments, "virus.exe", "MZ", { expected: 400 });
+  await upload(attachments, "oversized.txt", Buffer.alloc(10_000_001), { expected: 413 });
+  let overview = await call(attachments);
+  assert.deepEqual(
+    new Set(overview.rows.find((item) => item.id === alpha.id).suggestions),
+    new Set([first.id, policy.id]),
+  );
+  assert.equal(overview.rows.find((item) => item.id === beta.id).issues[0].status, "ambiguous");
+  assert.equal(overview.rows.find((item) => item.id === excluded.id).included, false);
+  const mapping = (recipient) => attachments + "/recipients/" + recipient.id;
+  assert.deepEqual(await call(attachments + "/match", "POST"), { matched: 1 });
+  await call(mapping(beta), "PUT", { ids: [first.id] });
+  await call(mapping(beta), "PUT", { ids: [foreign.id] }, owner, 400);
+  await call(path, "DELETE", undefined, owner, 409);
+  await call(attachments, "GET", undefined, other, 404);
+  assert.equal((await download(attachments, common.id, other)).status, 404);
+  assert.equal((await download(attachments, foreign.id)).status, 404);
+  const authorized = await download(attachments, first.id, owner, true);
+  assert.equal(authorized.status, 200);
+  assert.match(authorized.headers.get("content-disposition"), /^attachment/);
+  assert.equal(await authorized.text(), "First invoice");
+  overview = await call(attachments);
+  assert.equal(overview.rows.find((item) => item.id === alpha.id).count, 3);
+  assert.equal(overview.files.find((file) => file.id === first.id).assignments, 2);
+  assert.match(await call(path + "/recipients/export?blank=1"), /"attachment_file_names"/);
+
+  await call(attachments + "/" + first.id, "DELETE");
+  overview = await call(attachments);
+  assert.deepEqual(overview.rows.find((item) => item.id === beta.id).ids, [first.id]);
+  assert.deepEqual(overview.rows.find((item) => item.id === beta.id).unavailable, [first.id]);
+  assert.equal((await download(attachments, first.id)).status, 404);
+  await call(path + "/recipients", "PUT", {
+    revision: 1,
+    mappings: {},
+    rows: initial.rows.map((item) =>
+      item.id === beta.id
+        ? { ...item, values: { attachment_file_names: "July/invoice.txt" } }
+        : item,
+    ),
+  });
+  overview = await call(attachments);
+  assert.deepEqual(overview.rows.find((item) => item.id === beta.id).ids, []);
+  assert.deepEqual(overview.rows.find((item) => item.id === beta.id).suggestions, [second.id]);
+  await call(mapping(beta), "PUT", { automatic: true });
+  assert.deepEqual((await call(attachments)).rows.find((item) => item.id === beta.id).ids, [
+    second.id,
+  ]);
+  assert.equal((await call(path + "/recipients")).rows[0].values.postal, "0001");
+
+  failures.put = true;
+  await upload(attachments, "interrupted.txt", "Interrupted fixture", { expected: 503 });
+  const pending = (await call(attachments)).files.find((file) => file.state === "pending");
+  const key = async (id) =>
+    (await sql.query("select storage_path from public.campaign_attachments where id=$1", [id]))
+      .rows[0].storage_path;
+  assert.ok(objects.has(await key(pending.id)));
+  assert.notEqual(await key(pending.id), "attachments/" + pending.id);
+  await sql.query(
+    "update public.campaign_attachments set cleanup_after=now()-interval '1 second' where id=$1",
+    [pending.id],
+  );
+  const claim = async () =>
+    (await sql.query("select id from public.claim_expired_attachment()")).rows[0]?.id ?? null;
+  assert.equal(await claim(), first.id);
+  assert.equal(await claim(), first.id);
+  objects.delete(await key(first.id));
+  await sql.query("select public.finish_expired_attachment($1)", [first.id]);
+  assert.equal(await claim(), pending.id);
+  objects.delete(await key(pending.id));
+  await sql.query("select public.finish_expired_attachment($1)", [pending.id]);
+  assert.equal(await claim(), null);
+  await sql.query(
+    "update public.campaigns set status='QUEUED',finished_at=now()-interval '8 days' where id=$1",
+    [campaign.id],
+  );
+  assert.equal(await claim(), null);
+  await call(mapping(beta), "PUT", { ids: [second.id] }, owner, 404);
+  await sql.query("update public.campaigns set status='COMPLETED' where id=$1", [campaign.id]);
+  assert.equal((await download(attachments, common.id)).status, 404);
+  assert.equal(await claim(), common.id);
+
+  await execute("set role authenticated");
+  await assert.rejects(sql.query("select id from public.campaign_attachments"), { code: "42501" });
+  await assert.rejects(sql.query("select * from public.campaign_recipient_attachments"), {
+    code: "42501",
+  });
+  await assert.rejects(sql.query("select public.claim_expired_attachment()"), { code: "42501" });
+  await execute("reset role");
+});
+
+async function checkConcurrentAttachmentQuota({ call, sql, upload }) {
+  const paths = await Promise.all(
+    ["A", "B"].map(async (name) => {
+      const campaign = await call("campaigns", "POST", {
+        name,
+        subject_template: "Fixture",
+        body_template: "Fixture",
+      });
+      return { id: campaign.id, path: "campaigns/" + campaign.id + "/attachments" };
+    }),
+  );
+  await sql.query(
+    `insert into public.campaign_attachments (campaign_id,filename,storage_path,file_size_bytes,state)
+   select $1,'seed.txt','attachments/'||gen_random_uuid(),least(10000000,249999995-n),'ready'
+   from generate_series(0,249999994,10000000) n`,
+    [paths[0].id],
+  );
+  const uploads = await Promise.all(
+    paths.map(({ path }) => upload(path, "race.txt", "12345", { expected: [201, 422] })),
+  );
+  assert.equal(uploads.filter((result) => result === "ATTACHMENT_QUOTA").length, 1);
+  const used = await sql.query(
+    "select sum(file_size_bytes)::float8 as bytes from public.campaign_attachments",
+  );
+  assert.equal(used.rows[0].bytes, 250_000_000);
+}
+
 test(
-  "separate PostgreSQL connections serialize concurrent imports and reject stale snapshots",
+  "separate PostgreSQL connections serialize imports, reject stale snapshots and enforce attachment quota",
   {
     skip: !port && "Requires a disposable PostgreSQL cluster on loopback",
   },
   async (t) => {
-    const { call } = await fixture(t, port);
+    const fixtureResult = await fixture(t, port);
+    const { call } = fixtureResult;
     const results = await Promise.all([
       call("contacts/import", "POST", { mode: "skip", rows: [row(email, { code: "001" })] }),
       call("contacts/import", "POST", {
@@ -386,5 +586,6 @@ test(
     assert.equal(responses.filter((result) => result === "RECIPIENT_STALE").length, 1);
     const winner = responses.find((result) => typeof result === "object");
     assert.equal((await call(endpoint)).rows[0].id, winner.rows[0].id);
+    await checkConcurrentAttachmentQuota(fixtureResult);
   },
 );

@@ -56,6 +56,15 @@ export const row = z.strictObject({
   values: fieldValues,
   included: z.boolean(),
 });
+export const campaignRow = row.extend({
+  values: z
+    .record(z.union([fieldKey, z.literal("attachment_file_names")]), cell)
+    .refine(
+      (values) =>
+        Object.keys(values).length <= maxColumns &&
+        Buffer.byteLength(JSON.stringify(values)) <= maxContactBytes,
+    ),
+});
 export const mappings = z
   .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/), z.union([fieldKey, z.literal("email")]))
   .refine((values) => Object.keys(values).length <= maxColumns);

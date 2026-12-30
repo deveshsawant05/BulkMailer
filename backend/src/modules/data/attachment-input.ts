@@ -2,6 +2,7 @@ import { extname } from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
 import { ApiError } from "../../middleware/errors.ts";
+import { isAttachmentArchive, validateAttachmentArchive } from "./attachment-archive.ts";
 
 // Product storage allowances use decimal MB. Template image allowances use MiB.
 export const maxAttachmentBytes = 10_000_000;
@@ -49,6 +50,8 @@ export async function validateAttachmentBytes(filename: string, bytes: Buffer) {
   if (!bytes.length) throw new ApiError("VALIDATION_ERROR");
   if (bytes.length > maxAttachmentBytes) throw new ApiError("PAYLOAD_TOO_LARGE");
   const extension = extname(filename).toLowerCase();
+  if (isAttachmentArchive(extension))
+    return validateAttachmentArchive(extension, bytes, validateAttachmentBytes);
 
   if (extension === ".pdf") {
     if (

@@ -10,6 +10,7 @@ import { getCampaignWorkbook, getRecipientCatalog } from "@/app/actions/recipien
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import "../../recipients/recipients.css";
 import { getCampaignById } from "@/app/actions/campaigns";
+import { getCampaignAttachments } from "@/app/actions/campaign-attachments";
 
 const statusStyles = {
   DRAFT:
@@ -30,10 +31,11 @@ export default async function CampaignDetailsPage({ params }) {
   const { campaignId } = await params;
   const { data: campaign } = await getCampaignById(campaignId);
   const status = campaign?.status ?? "DRAFT";
-  const [choices, recipientData, catalog] = await Promise.all([
+  const [choices, recipientData, catalog, attachments] = await Promise.all([
     campaign && status === "DRAFT" ? getTemplateChoices() : null,
     campaign ? getCampaignWorkbook(campaign.id) : null,
     campaign && status === "DRAFT" ? getRecipientCatalog() : null,
+    campaign ? getCampaignAttachments(campaign.id) : null,
   ]);
 
   return (
@@ -83,12 +85,14 @@ export default async function CampaignDetailsPage({ params }) {
               </dl>
               <CampaignTemplate campaign={campaign} choices={choices?.data ?? []} />
               {catalog?.error && <p role="alert">{catalog.error}</p>}
+              {attachments?.error && <p role="alert">{attachments.error}</p>}
               {recipientData?.data ? (
                 <CampaignWorkbook
                   campaignId={campaign.id}
                   workbook={recipientData.data}
                   lists={catalog?.data?.lists ?? []}
                   templateVersion={campaign.updated_at}
+                  attachments={attachments?.data ?? null}
                 />
               ) : (
                 <p role="alert">{recipientData?.error}</p>

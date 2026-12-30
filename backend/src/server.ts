@@ -4,6 +4,7 @@ import { ConfigurationError, readConfig } from "./config/env.ts";
 import { createLogger } from "./lib/logger.ts";
 import { createUserVerifier } from "./modules/auth/verify-user.ts";
 import { openImageStorage } from "./modules/data/image-storage.ts";
+import { openAttachmentStorage } from "./modules/data/attachment-storage.ts";
 import { openPersistence } from "./modules/data/pools.ts";
 
 import { googleGmail, readGmailConfig } from "./modules/gmail/google.ts";
@@ -31,6 +32,7 @@ function start() {
     logger,
     gmailProvider,
     imageStorage: openImageStorage(process.env),
+    attachmentStorage: openAttachmentStorage(process.env),
     ...persistence,
   });
   const server = createServer(

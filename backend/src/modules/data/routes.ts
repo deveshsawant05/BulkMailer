@@ -15,6 +15,8 @@ import { lockContacts, selectContactSources, sourcesSchema } from "./contact-sto
 import { contactRoutes } from "./contact-routes.ts";
 import { campaignRecipientRoutes, legacyEmails } from "./campaign-recipients.ts";
 import { templateRoutes } from "./template-routes.ts";
+import { campaignAttachmentRoutes } from "./campaign-attachments.ts";
+import type { AttachmentStorage } from "./attachment-storage.ts";
 
 const text = z.string().max(1024 * 1024);
 const name = z.string().trim().min(1).max(1024);
@@ -66,6 +68,7 @@ export function dataRoutes(
   database: Database,
   verifyUser: VerifyUser,
   imageStorage?: ImageStorage,
+  attachmentStorage?: AttachmentStorage,
 ) {
   const router = Router();
   const route: OwnerRoute = (operation) => async (request, response) => {
@@ -78,6 +81,7 @@ export function dataRoutes(
   templateRoutes(router, route, parsePayload, imageStorage?.origin);
   contactRoutes(router, route, parsePayload);
   campaignRecipientRoutes(router, route, parsePayload);
+  campaignAttachmentRoutes(router, route, database, verifyUser, attachmentStorage);
 
   let activeUploads = 0;
   router.post("/template-images", async (request, response, next) => {
@@ -335,10 +339,21 @@ export function dataRoutes(
   router.delete(
     "/campaigns/:id",
     route(async (query, owner, request) => {
-      await query(
-        "delete from public.campaigns where user_id = $1 and id = $2 and status = 'DRAFT'",
-        [owner, rowId(request)],
-      );
+      try {
+        await query(
+          "delete from public.campaigns where user_id = $1 and id = $2 and status = 'DRAFT'",
+          [owner, rowId(request)],
+        );
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          "constraint" in error &&
+          error.constraint === "guard_attachment_campaign_delete"
+        ) {
+          throw new ApiError("ATTACHMENT_CLEANUP_PENDING");
+        }
+        throw error;
+      }
       return null;
     }),
   );

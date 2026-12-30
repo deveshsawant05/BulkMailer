@@ -1,26 +1,28 @@
-# Phase 8 progress
+# Phase 8 completion
 
-Phase 8 is in progress. Phase 7 remains the latest accepted development phase.
+Phase 8 development acceptance is complete. The campaign workspace supports common and personalized attachments, multi-file and folder uploads, upload progress and errors, private downloads, PNG and JPEG previews, manual selection, and exact filename and path matching. The recipient spreadsheet accepts the attachment column through CSV, paste and manual editing. Confirmed selections keep stable IDs. Excluded recipients are skipped by bulk matching. Missing, ambiguous and unavailable files are visible in the workspace. Replacements require updating the affected selection.
 
-## Local foundations
+The per-recipient estimate counts unique common and selected bytes with MIME Base64 padding and line breaks. The campaign panel shows the largest included-recipient estimate. It flags an attachment body that alone reaches the Gmail API media upload bound of 36,700,160 bytes. Personal Gmail documents a 25 MB attachment limit with different Workspace settings. SES v2 and SMTP document a 40 MB message limit after Base64 encoding. Final message validation still needs headers, boundaries, content and provider transport encoding. [Gmail API discovery](https://gmail.googleapis.com/$discovery/rest?version=v1) · [Gmail attachment limits](https://support.google.com/mail/answer/6584) · [SES quotas](https://docs.aws.amazon.com/ses/latest/dg/quotas.html)
 
-- Attachment metadata accepts a display filename and an optional slash-separated folder path ending in the same filename. It preserves spelling and rejects traversal components, control characters, and unsafe separators.
-- The initial byte validator accepts PDF header and trailer framing, UTF-8 TXT and CSV, and fully decodable single-image PNG and JPEG. Office and archive formats still require a safe validation policy and implementation. File framing and decoding provide format checks. Malware detection remains an open public-release requirement.
-- Free attachment limits use decimal units of 10,000,000 bytes per file and 250,000,000 bytes per account. The account constant still needs transactional enforcement. Template images retain their separate allowance.
-- Filename resolution splits on semicolons, checks the exact token before trimming separator whitespace, and uses case-sensitive literal names and full relative paths. It reports missing, ambiguous and unavailable candidates. Persisted manual and automatic selection still need to use attachment IDs in the existing campaign-recipient join.
-- Size estimates count each available common or selected file once per recipient, including Base64 padding and MIME line breaks. MIME headers, boundaries, message content and provider transport encoding remain outside this estimate.
+## Development evidence
 
-Google's Gmail API discovery document gives the `users.messages.send` media upload a maximum of 36,700,160 bytes. AWS documents a 40 MB message limit for SES v2 and SMTP after Base64 encoding. Both limits apply at the provider boundary. [Gmail API discovery](https://gmail.googleapis.com/$discovery/rest?version=v1) · [SES quotas](https://docs.aws.amazon.com/ses/latest/dg/quotas.html)
-
-## Acceptance status
-
-| Check | Status and evidence |
+| Check | Result |
 | --- | --- |
-| Backend build, lint and formatting | PASS locally. |
-| Backend automated suite | PASS, 29 tests. Four new tests cover input/byte validation, exact filename and folder matching, and deduplicated encoded size estimates. |
-| AWS preflight | The management identity resolved. Cost Explorer returned historical credits applied. Current credit balance and expected attachment charges remain unverified. |
-| S3 and Supabase | Bucket provisioning, live S3 acceptance and hosted migration and isolation checks remain outstanding. |
-| Campaign workflow | Uploads, transactional storage accounting, retryable cleanup, stable persisted mapping, preview/download, workbook integration and immutability enforcement remain outstanding. |
-| Visual and cross-service acceptance | Desktop and mobile rendered evidence and full integration regression are outstanding. |
+| Sydney S3 configuration | PASS. Active AWS Free plan and current credit balance verified via GetAccountPlanState. Regional public pricing was USD 0.025 per GB-month for the first storage tier, USD 0.0055 per 1,000 PUT requests and USD 0.0044 per 10,000 GET requests. A full 250 MB quota is about USD 0.00625 per month in storage before request and potential data transfer charges. The dedicated bucket has all four public-access blocks, bucket-owner-enforced ownership, SSE-S3, HTTPS enforcement, and no CloudFront origin. |
+| S3 live fixture | PASS. The scoped writer uploaded and retrieved identical synthetic bytes. Unsigned GET, PUT, DELETE and list returned access denials. Runtime delete/list and cleanup read/write/list were denied. The scoped cleanup role successfully deleted twice, and the final object count was zero. |
+| Hosted migration | PASS. Preflight found version `20261229000700`, one Auth account and zero attachment rows. The forward migration recorded `20261229000800` and preserved the account and attachment counts. |
+| Hosted RLS and roles | PASS. The catalog confirmed RLS and table denial for anonymous, authenticated and service roles. Both restricted runtime logins connected over verified TLS, lacked Gmail credential reads, lacked cleanup execution and lacked elevated role capabilities. The application role can read attachment metadata. The Gmail writer cannot. A rollback-only hosted fixture verified cross-account and cross-campaign denial and restored the original Auth count. |
+| Hosted PostgREST | PASS. Anonymous requests returned HTTP 401 on both attachment tables. A temporary verified Auth account signed in through the hosted Auth endpoint and received HTTP 403 with PostgreSQL code 42501 for both tables. |
+| Hosted Express and storage | PASS. The real Auth token accessed the local Express service using restricted hosted PostgreSQL TLS and scoped Sydney S3. A folder-path filename matched to a stable ID, bytes round-tripped, and anonymous and other-campaign requests were denied. The S3 fixtures were removed, the synthetic account was deleted, and the hosted counts returned to one Auth account, zero attachment rows and zero fixture campaigns. |
+| Quota and cleanup | PASS in disposable PostgreSQL 17 and hosted development. Two concurrent requests raced for the same remaining five bytes in separate campaigns. Exactly one succeeded and usage settled at 250,000,000 bytes. Disposable tests covered ambiguous storage writes, retained reservations, replacement of unavailable IDs, cleanup retries and terminal retention using controlled timestamps. The hosted maintenance capability was verified in the catalog. A dedicated hosted maintenance login has not been configured. |
+| Backend and cross-service | PASS. 30 backend tests and 13 cross-service and real-database tests. Backend build, lint and formatting passed. |
+| Frontend quality | PASS. Type checking, isolated production build, 17 unit tests, seven integration tests, 14 compilation security tests and both dependency audits. Lint reported one pre-existing warning in the owner capture config. Repository-wide frontend formatting failed only on eight owner paths. |
+| Repository checks | PASS. Workflow validation, staged and history secret scans, and Git whitespace checks. The five modified and five untracked owner paths were preserved. |
+| Chromium | PASS. 30 browser tests passed and the existing opt-in live Unlayer test was skipped. A focused rerun passed with CSV and tab-delimited paste, multi-file and folder uploads, missing and ambiguous matches, manual selection, shared-file feedback, download, quota errors and removal. Signed-in browser tests use synthetic provider fixtures. |
+| Visual review | Compared desktop and 390 px screenshots against all seven owner references. Moved mapping controls into a dialog to keep spreadsheet rows compact. Mobile retains its horizontally scrollable spreadsheet and the attachment panel fits the viewport. Evidence is under ignored `frontend/.test-work/phase-8/`. |
 
-The abandoned-draft retention interval remains an owner decision. Future lifecycle work must protect scheduled and active campaigns, track the approved retention interval from terminal completion, and retain historical metadata when bytes expire.
+[Attachment storage and cleanup](../ATTACHMENT_STORAGE.md) · [AWS S3 pricing](https://aws.amazon.com/s3/pricing/) · [API contract](../../backend/openapi.yaml)
+
+## Release requirements
+
+Public release still requires malware detection, a dedicated maintenance database login and monitored scheduling, advance expiry notices and final delivery-time message validation. Abandoned draft retention remains an owner decision. No campaign email was sent.

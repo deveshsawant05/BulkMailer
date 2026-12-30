@@ -11,14 +11,14 @@ import {
   mappings,
   maxBatchBytes,
   maxRows,
-  row,
+  campaignRow,
 } from "./recipient-input.ts";
 import type { OwnerRoute } from "./routes.ts";
 
 const uuid = z.uuid();
 const input = z.strictObject({
   revision: z.number().int().nonnegative(),
-  rows: z.array(row).max(maxRows),
+  rows: z.array(campaignRow).max(maxRows),
   mappings,
 });
 const storedRow = z.object({
@@ -53,7 +53,7 @@ export function legacyEmails(emails: string[]) {
   ];
 }
 
-export function validateRecipientRows(rows: z.infer<typeof row>[]) {
+export function validateRecipientRows(rows: z.infer<typeof campaignRow>[]) {
   const seen = new Set<string>();
   return rows.map((item) => {
     const address = emailAddress.safeParse(item.email);
@@ -164,7 +164,7 @@ export function campaignRecipientRoutes(
       if (campaign.status !== "DRAFT") throw new ApiError("NOT_FOUND");
       if (campaign.recipient_revision !== payload.revision) throw new ApiError("RECIPIENT_STALE");
       const rows = validateRecipientRows(payload.rows);
-      const existing = new Set((await loadRows(query, id)).map((item) => item.id));
+      const existing = new Map((await loadRows(query, id)).map((item) => [item.id, item]));
       const retained = new Set<string>();
       const indexed = rows.map(({ id: rowId, email, values, included }, index) => {
         if (rowId) {
@@ -182,6 +182,18 @@ export function campaignRecipientRoutes(
       const serialized = JSON.stringify(indexed);
       const inputRows =
         "jsonb_to_recordset($2::jsonb) as input(id uuid,email text,data jsonb,included boolean,row_index integer)";
+      const mappingChanges = rows.flatMap(({ id: rowId, values }) =>
+        rowId &&
+        (existing.get(rowId)?.values.attachment_file_names ?? "") !==
+          (values.attachment_file_names ?? "")
+          ? [rowId]
+          : [],
+      );
+      if (mappingChanges.length)
+        await query(
+          "delete from public.campaign_recipient_attachments where campaign_id=$1 and recipient_id=any($2::uuid[])",
+          [id, mappingChanges],
+        );
       await query(
         `update public.campaign_recipients r set recipient_email=input.email, variables=input.data,
       included=input.included,row_index=input.row_index from ${inputRows}
@@ -231,6 +243,7 @@ export function campaignRecipientRoutes(
       const rows = blank ? [] : await loadRows(query, id);
       const keys = [
         ...new Set([
+          "attachment_file_names",
           ...definitions(campaign)
             .map(({ key }) => key)
             .filter((key) => key !== "email"),

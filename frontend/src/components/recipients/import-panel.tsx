@@ -44,7 +44,11 @@ export function ImportPanel({
     const matching = labels.flatMap((value, index) =>
       emailHeader.test(value.trim()) ? [index] : [],
     );
-    const suggestions = labels.map(suggestedKey);
+    const suggestions = labels.map((label, index) =>
+      campaign && label.trim().toLowerCase() === "attachment_file_names"
+        ? "attachment_file_names"
+        : suggestedKey(label, index),
+    );
     const counts = new Map<string, number>();
     for (const key of suggestions) counts.set(key, (counts.get(key) ?? 0) + 1);
     setKeys(suggestions.map((key) => (counts.get(key) === 1 ? key : "")));
@@ -75,7 +79,10 @@ export function ImportPanel({
   function useRows() {
     if (!sheet || email < 0 || email === included) return;
     const names = keys.filter((_, index) => index !== email && index !== included);
-    if (names.some((key) => !validKey(key)) || new Set(names).size !== names.length) {
+    if (
+      names.some((key) => !validKey(key) && !(campaign && key === "attachment_file_names")) ||
+      new Set(names).size !== names.length
+    ) {
       setError(
         "Give each personalization column a distinct field key using letters, numbers and underscores.",
       );
@@ -112,7 +119,8 @@ export function ImportPanel({
   }
 
   return (
-    <details className="recipient-panel">
+    // The browser can toggle the native open attribute before React hydrates.
+    <details className="recipient-panel" suppressHydrationWarning>
       <summary>Paste rows or import CSV</summary>
       <div className="recipient-flow">
         <label>

@@ -4,14 +4,14 @@ BulkMailer is a pre-release app for preparing personalized email campaigns. The 
 
 | Area | Status |
 | --- | --- |
-| Campaign attachments | Phase 8 is in progress. Backend validation, filename matching and size estimates have local test evidence. [Phase 8 progress](phases/phase-8-progress.md) |
+| Campaign attachments | Phase 8 development acceptance is complete. Private Sydney S3, spreadsheet mapping, hosted isolation and quota concurrency passed. Development Supabase records migration `20261229000800`. [Phase 8 evidence](phases/phase-8-progress.md) |
 | Repository and tooling | Independent npm packages for Next.js in `frontend/` and Express in `backend/`. New TypeScript modules use strict checks. |
 | Recipients and personalization | Phase 7 development acceptance is complete for owned contacts, lists, tags, custom fields, CSV workflows and independent draft workbooks. Development Supabase records migration `20261229000700`. [Phase 7 evidence](phases/phase-7-completion.md) |
 | Templates and campaign drafts | Phase 6 development acceptance is complete. The development database has the Phase 6 migration. [Phase 6 evidence](phases/phase-6-completion.md) |
 | Sign-in and Gmail connection | Phase 3 implements email registration, password sign-in, Google PKCE, link-based signup verification and recovery, and local/global logout. Phase 5 implements separate Gmail sender authorization, verification and owned connection management. Follow the [security register](SECURITY_FINDINGS.md) for hosted verification and release gaps. |
 | Analytics and delivery | Basic dashboard statistics exist. Delivery, scheduling, and full analytics remain pending. |
 | Engineering foundation | Phase 1 local implementation complete. Hosted CI verification is pending. |
-| Backend | Express is the sole business persistence authority. The development project uses versioned migrations through Phase 7 and two verified, restricted logins. [Phase 4 evidence](phases/phase-4-completion.md) |
+| Backend | Express is the sole business persistence authority. Development uses versioned migrations through Phase 8 and two verified, restricted runtime logins. [Phase 4 evidence](phases/phase-4-completion.md) |
 | Workers | Planned in the [roadmap](ROADMAP.md). |
 
 The owner must verify the real Supabase key class, configure the local environment privately, and arrange authorized hosted verification. Before approving any push, review Vercel's production-branch linkage and automatic deployment settings. A future approved deployment will use `frontend/` as its root and keep the authorized callback URLs. The release blockers in the security register take priority over public deployment.

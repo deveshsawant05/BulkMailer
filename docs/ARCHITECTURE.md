@@ -52,7 +52,7 @@ The frontend is intended for Vercel. The Express service will take ownership of 
 
 ## Object storage
 
-AWS S3 is the standard application object store. Supabase continues to provide Auth and PostgreSQL. Email images are delivered over HTTPS through CloudFront OAC from a private S3 bucket with Block Public Access, bucket-owner-enforced ownership and SSE-S3. Anyone with a delivery URL can view the image. Future campaign attachments and account exports belong in a separate private bucket with Express-authorized access and temporary retrieval URLs.
+AWS S3 is the standard application object store. Supabase continues to provide Auth and PostgreSQL. Email images are delivered over HTTPS through CloudFront OAC from a private S3 bucket with Block Public Access, bucket-owner-enforced ownership and SSE-S3. Anyone with a delivery URL can view the image. Campaign attachments use a distinct private bucket with Express-authorized backend-mediated reads. [Attachment storage configuration](ATTACHMENT_STORAGE.md)
 
 Development uses `bulkmailer-dev-email-images-p6-5a934c` in `ap-southeast-2` and `https://dy7npubbzvpxh.cloudfront.net`. The bucket policy permits only this distribution to read `images/*`. CloudFront serves GET and HEAD and redirects HTTP to HTTPS. No WAF or Origin Shield was added. The development profile `bulkmailer-dev-images` assumes the image writer role from the owner’s authorized AWS login. The AWS SDK uses the standard credential chain. Run a separate `bulkmailer-dev-image-cleanup` profile for cleanup. Future EC2 uses an instance role scoped to the same operations and image prefix.
 

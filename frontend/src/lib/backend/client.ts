@@ -87,7 +87,12 @@ export const persistenceResult = {
   empty: z.null(),
 };
 
-async function persistenceFetch(path: string, method: string, body?: unknown) {
+export async function persistenceFetch(
+  path: string,
+  method: string,
+  body?: unknown,
+  metadata?: string,
+) {
   // Read the request cookies even when the backend origin is unavailable at build time.
   const supabase = await createClient();
   const endpoint = getEndpoint(`/api/v1/${path}`);
@@ -99,6 +104,7 @@ async function persistenceFetch(path: string, method: string, body?: unknown) {
     Authorization: `Bearer ${token}`,
     Accept: "application/json",
   };
+  if (metadata) headers["X-Attachment-Metadata"] = metadata;
   if (body !== undefined)
     headers["Content-Type"] =
       body instanceof Uint8Array ? "application/octet-stream" : "application/json";
@@ -113,7 +119,7 @@ async function persistenceFetch(path: string, method: string, body?: unknown) {
           : JSON.stringify(body),
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(metadata ? 30000 : path.includes("/attachments/") ? 20000 : 10000),
   }).catch(() => {
     throw new Error("Application data is temporarily unavailable.");
   });
@@ -131,6 +137,10 @@ async function persistenceFetch(path: string, method: string, body?: unknown) {
           throw new Error("Resolve the duplicate recipient or field before saving.");
         case "RECIPIENT_STALE":
           throw new Error("Recipients changed in another tab. Reload before saving.");
+        case "ATTACHMENT_CLEANUP_PENDING":
+          throw new Error(
+            "Remove campaign attachments and wait for cleanup before deleting this draft.",
+          );
         case "INVALID_RECIPIENT":
           throw new Error("Correct or exclude invalid email addresses.");
         case "INVALID_RECIPIENT_FILE":
@@ -138,9 +148,16 @@ async function persistenceFetch(path: string, method: string, body?: unknown) {
         case "SAVE_CONFLICT":
           throw new Error("This template changed in another editor. Your changes are still here.");
       }
-      throw new Error("Check the supplied data.");
+      throw new Error(
+        metadata ? "Check the filename, file type and file contents." : "Check the supplied data.",
+      );
     }
-    if (response.status === 422) throw new Error("You have reached your 50 MiB image allowance.");
+    if (response.status === 422)
+      throw new Error(
+        metadata
+          ? "You have reached your 250 MB attachment allowance."
+          : "You have reached your 50 MiB image allowance.",
+      );
     if (response.status === 413)
       throw new Error(
         "This batch exceeds the processing limit. Use a smaller batch or narrower filter.",

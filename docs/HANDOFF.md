@@ -10,7 +10,7 @@ Supabase application sign-in, templates, campaign drafts and dashboard data rema
 
 ## Phase 8
 
-Phase 8 is authorized and in progress. Local attachment input validation, deterministic filename matching and MIME body estimates pass backend tests. Campaign integration, infrastructure and acceptance remain pending. [Phase 8 progress](phases/phase-8-progress.md)
+Phase 8 development acceptance is complete for campaign file uploads, recipient spreadsheet mapping, private reads, quota and cleanup. Hosted Supabase records migration `20261229000800`. Sydney S3, authenticated PostgREST denial and hosted quota concurrency passed. Configure a dedicated maintenance database login before scheduling hosted cleanup. [Phase 8 evidence](phases/phase-8-progress.md) · [Attachment storage](ATTACHMENT_STORAGE.md)
 
 ## Phase 7
 

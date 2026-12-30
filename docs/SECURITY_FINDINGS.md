@@ -25,6 +25,10 @@ Recipient import rejects oversized text, cells, batches and source selections. S
 
 The existing schema has no address-level suppression records. Preserve account suspension checks in the Express transaction boundary. Define user-level suppression and applicable opt-out behavior before recipient validation can authorize launch. Provider-wide bounce and complaint handling remains later-phase work. [Phase 7 evidence](phases/phase-7-completion.md)
 
+## Phase 8 attachment controls
+
+Express authorizes downloads against both campaign and attachment IDs. Documents and archives use forced downloads, and inline preview is limited to validated PNG and JPEG with a sandbox policy. Hosted RLS, restricted runtime grants, two-account fixture isolation and anonymous and authenticated PostgREST denial passed. A hosted Auth fixture also verified Express attachment access against live private S3. Public release requires malware detection and provider-specific attachment validation. [Attachment storage](ATTACHMENT_STORAGE.md)
+
 ## Credential review
 
 The former worker fixed fallback is absent. [Phase 5 configuration](../backend/src/modules/gmail/google.ts) requires a canonical base64url key encoding 32 random bytes. The [backend token store](../backend/src/modules/gmail/secrets.ts) uses AES-256-GCM with a random IV and authenticated context. Legacy grants require reauthorization. Historical fallback use and extant Google grants remain owner-side review items.

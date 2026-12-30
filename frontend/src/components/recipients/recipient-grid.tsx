@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   maxCellLength,
   normalizedEmail,
@@ -21,6 +21,7 @@ export function RecipientGrid({
   existing,
   change,
   addRow,
+  renderAttachments,
 }: {
   rows: RecipientRow[];
   columns: string[];
@@ -30,6 +31,7 @@ export function RecipientGrid({
   existing?: Set<string>;
   change: (rows: RecipientRow[]) => void;
   addRow?: () => void;
+  renderAttachments?: (row: RecipientRow) => ReactNode;
 }) {
   const table = useRef<HTMLTableElement>(null);
   const [search, setSearch] = useState("");
@@ -136,6 +138,7 @@ export function RecipientGrid({
                   </th>
                 ))}
                 <th scope="col">Validation</th>
+                {renderAttachments && <th scope="col">Attachments</th>}
                 {editable && <th scope="col">Actions</th>}
               </tr>
             </thead>
@@ -209,6 +212,7 @@ export function RecipientGrid({
                       .filter(Boolean)
                       .join(" · ") || (row.included ? "Ready" : "Excluded")}
                   </td>
+                  {renderAttachments && <td>{renderAttachments(row)}</td>}
                   {editable && (
                     <td>
                       <button

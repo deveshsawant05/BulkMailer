@@ -8,6 +8,7 @@ import { me } from "./modules/auth/me.ts";
 import type { VerifyUser } from "./modules/auth/verify-user.ts";
 import type { Database } from "./modules/data/database.ts";
 import type { ImageStorage } from "./modules/data/image-storage.ts";
+import type { AttachmentStorage } from "./modules/data/attachment-storage.ts";
 import { dataRoutes } from "./modules/data/routes.ts";
 import type { GmailConfig, GoogleGmail } from "./modules/gmail/google.ts";
 import { gmailRoutes } from "./modules/gmail/routes.ts";
@@ -20,6 +21,7 @@ export function createApp({
   gmailProvider,
   database,
   imageStorage,
+  attachmentStorage,
 }: {
   verifyUser: VerifyUser;
   logger?: Logger;
@@ -27,6 +29,7 @@ export function createApp({
   gmailProvider?: { config: GmailConfig; google: GoogleGmail };
   database?: Database;
   imageStorage?: ImageStorage;
+  attachmentStorage?: AttachmentStorage;
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -38,7 +41,8 @@ export function createApp({
   app.get("/health", health);
   app.get("/api/v1/me", me(verifyUser));
   if (gmailWriter) app.use("/api/v1/gmail", gmailRoutes(gmailWriter, verifyUser, gmailProvider));
-  if (database) app.use("/api/v1", dataRoutes(database, verifyUser, imageStorage));
+  if (database)
+    app.use("/api/v1", dataRoutes(database, verifyUser, imageStorage, attachmentStorage));
 
   app.use(notFound);
   app.use(handleErrors(logger));

@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { saveCampaignWorkbook } from "@/app/actions/recipients";
+import { getCampaignAttachments } from "@/app/actions/campaign-attachments";
+import type { AttachmentOverview } from "@/lib/recipients/attachments";
+import { CampaignAttachments, RecipientAttachmentCell } from "./campaign-attachments";
 import {
   maxBatchRows,
   normalizedEmail,
@@ -35,11 +38,13 @@ export function CampaignWorkbook({
   workbook,
   lists,
   templateVersion,
+  attachments,
 }: {
   campaignId: string;
   workbook: Workbook;
   lists: Catalog["lists"];
   templateVersion: string;
+  attachments: AttachmentOverview | null;
 }) {
   const [rows, setRows] = useState(() => workbook.rows.map(asDraft));
   const [saved, setSaved] = useState(workbook.rows);
@@ -50,9 +55,16 @@ export function CampaignWorkbook({
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [overview, setOverview] = useState(attachments);
+  const [attachmentError, setAttachmentError] = useState("");
   const version = useRef(0);
   const saving = useRef(false);
   const { variables, editable } = workbook;
+  const refreshAttachments = useCallback(async () => {
+    const result = await getCampaignAttachments(campaignId);
+    setAttachmentError(result.error ?? "");
+    if (result.data) setOverview(result.data);
+  }, [campaignId]);
 
   function changed() {
     version.current++;
@@ -99,6 +111,7 @@ export function CampaignWorkbook({
       ...Object.values(mappings).filter(validKey),
       ...extra,
       ...rows.flatMap(({ values }) => Object.keys(values)),
+      "attachment_file_names",
     ]),
   ];
 
@@ -131,6 +144,7 @@ export function CampaignWorkbook({
       );
       setRevision(updated);
       setSaved(stored);
+      await refreshAttachments();
       if (version.current === sentVersion) setDirty(false);
     } catch {
       setError("Could not save recipients. Your edits are still here.");
@@ -138,7 +152,7 @@ export function CampaignWorkbook({
       saving.current = false;
       setPending(false);
     }
-  }, [campaignId, dirty, editable, invalid, mappings, revision, rows]);
+  }, [campaignId, dirty, editable, invalid, mappings, revision, rows, refreshAttachments]);
 
   useEffect(() => {
     if (!dirty || invalid || error || pending || !editable) return;
@@ -155,6 +169,14 @@ export function CampaignWorkbook({
 
   return (
     <section className="recipient-workspace !px-0" aria-label="Campaign recipients">
+      <CampaignAttachments
+        campaign={campaignId}
+        overview={overview}
+        editable={editable}
+        mappingReady={!dirty && !pending}
+        refresh={refreshAttachments}
+      />
+      {attachmentError && <p role="alert">{attachmentError}</p>}
       <div className="recipient-panel recipient-flow">
         <h2>Recipient spreadsheet</h2>
         <div className="recipient-tools">
@@ -221,13 +243,18 @@ export function CampaignWorkbook({
                           setMappings(next);
                         }}
                       >
-                        {[...new Set(["email", key, ...columns, mappings[key] ?? key])].map(
-                          (source) => (
-                            <option key={source} value={source}>
-                              {source === key ? `${source} (same name)` : source}
-                            </option>
-                          ),
-                        )}
+                        {[
+                          ...new Set([
+                            "email",
+                            key,
+                            ...columns.filter(validKey),
+                            mappings[key] ?? key,
+                          ]),
+                        ].map((source) => (
+                          <option key={source} value={source}>
+                            {source === key ? `${source} (same name)` : source}
+                          </option>
+                        ))}
                       </select>
                     </label>
                   ))}
@@ -242,6 +269,15 @@ export function CampaignWorkbook({
           variables={variables}
           mappings={mappings}
           editable={editable}
+          renderAttachments={(row) => (
+            <RecipientAttachmentCell
+              campaign={campaignId}
+              files={overview?.files ?? []}
+              summary={overview?.rows.find((item) => item.id === row.id)}
+              editable={editable && !dirty && !pending}
+              refresh={refreshAttachments}
+            />
+          )}
           change={(next) => update(next as DraftRow[])}
           addRow={() =>
             add([

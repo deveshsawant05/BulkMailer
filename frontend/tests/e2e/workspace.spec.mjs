@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { availablePort, sandbox, waitFor } from "../fixtures/next-sandbox.cjs";
 
@@ -44,6 +44,9 @@ let next;
 let savedRows = [];
 let revision = 0;
 let savedContacts = [];
+const attachmentPath = "/api/v1/campaigns/" + senderId + "/attachments";
+const attachmentFiles = new Map();
+const attachmentMappings = new Map();
 const fixtureCatalog = {
   fields: [{ id: templateId, name: "Postal code", key: "postal" }],
   tags: [],
@@ -71,6 +74,46 @@ test.beforeAll(async () => {
     if (req.url === "/auth/v1/user") return res.end(JSON.stringify(user));
     if (!req.headers.authorization) return res.writeHead(401).end("{}");
     let data;
+    if (req.url === attachmentPath && req.method === "POST") {
+      const metadata = JSON.parse(decodeURIComponent(req.headers["x-attachment-metadata"]));
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      if (metadata.filename === "quota.txt") return res.writeHead(422).end("{}");
+      const id = randomUUID();
+      const bytes = Buffer.concat(chunks);
+      attachmentFiles.set(id, {
+        ...metadata,
+        bytes,
+        id,
+        sizeBytes: bytes.length,
+        mimeType: "text/plain",
+        state: "ready",
+        available: true,
+      });
+      return res.writeHead(201).end(JSON.stringify({ data: { id } }));
+    }
+    if (req.url.startsWith(attachmentPath + "/recipients/") && req.method === "PUT") {
+      const id = req.url.split("/").at(-1);
+      const { ids, automatic } = await jsonBody(req);
+      const row = savedRows.find((item) => item.id === id);
+      attachmentMappings.set(id, automatic ? attachmentMatches(row).suggestions : ids);
+      return res.end(JSON.stringify({ data: null }));
+    }
+    if (req.url.startsWith(attachmentPath + "/") && req.method === "DELETE") {
+      const file = attachmentFiles.get(req.url.split("/").at(-1));
+      Object.assign(file, { state: "deleting", available: false });
+      return res.end(JSON.stringify({ data: null }));
+    }
+    if (req.url.startsWith(attachmentPath + "/") && req.url.endsWith("/content")) {
+      const file = attachmentFiles.get(req.url.split("/").at(-2));
+      if (!file?.available) return res.writeHead(404).end("{}");
+      return res
+        .writeHead(200, {
+          "Content-Type": "application/octet-stream",
+          "Content-Disposition": `attachment; filename="${file.filename}"`,
+        })
+        .end(file.bytes);
+    }
     if (
       (req.url === "/api/v1/templates" && req.method === "POST") ||
       (req.url === "/api/v1/templates/" + templateId && req.method === "PUT")
@@ -92,13 +135,53 @@ test.beforeAll(async () => {
     if (req.url.startsWith("/api/v1/contacts?"))
       return res.end(JSON.stringify({ data: { rows: savedContacts, next: null } }));
     switch (req.url) {
+      case attachmentPath: {
+        const rows = savedRows.map((row) => {
+          const ids = attachmentMappings.get(row.id) ?? [];
+          const included = [...attachmentFiles.values()].filter(
+            (file) => file.available && (file.common || ids.includes(file.id)),
+          );
+          return {
+            id: row.id,
+            included: row.included,
+            ids,
+            ...attachmentMatches(row),
+            unavailable: ids.filter((id) => !attachmentFiles.get(id)?.available),
+            count: included.length,
+            storedBytes: 0,
+            encodedBodyBytes: included.length * 20,
+            tooLarge: false,
+          };
+        });
+        data = {
+          files: [...attachmentFiles.values()].map(({ bytes: _bytes, ...file }) => ({
+            ...file,
+            assignments: rows.filter((row) => row.ids.includes(file.id)).length,
+          })),
+          rows,
+          maxEncodedBytes: Math.max(0, ...rows.map((row) => row.encodedBodyBytes)),
+        };
+        break;
+      }
       case "/api/v1/me":
         data = { id: owner };
         break;
       case "/api/v1/recipients/catalog":
         data = fixtureCatalog;
         break;
-      case "/api/v1/recipients/parse":
+      case "/api/v1/recipients/parse": {
+        const { text, delimiter } = await jsonBody(req);
+        if (text.startsWith(["email", "postal", "attachment_file_names"].join(delimiter))) {
+          data = {
+            rows: text
+              .split(/\r?\n/)
+              .filter(Boolean)
+              .map((line) => line.split(delimiter)),
+            width: 3,
+            suggestsHeader: true,
+          };
+          break;
+        }
         data = {
           rows: [
             ["Email", "postal"],
@@ -109,6 +192,7 @@ test.beforeAll(async () => {
           suggestsHeader: true,
         };
         break;
+      }
       case "/api/v1/contacts/import": {
         const { rows } = await jsonBody(req);
         savedContacts = rows
@@ -246,6 +330,25 @@ test.beforeAll(async () => {
   });
   await waitFor(() => next.log().includes("Ready"), "Signed-in workspace fixture did not start");
 });
+
+function attachmentMatches(row) {
+  const suggestions = [];
+  const issues = [];
+  const names = (row.values.attachment_file_names ?? "")
+    .split(";")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  if (attachmentMappings.get(row.id)?.length) return { suggestions, issues };
+  for (const name of names) {
+    const files = [...attachmentFiles.values()].filter(
+      (file) =>
+        !file.common && file.available && (name === file.filename || name === file.relativePath),
+    );
+    if (files.length === 1) suggestions.push(files[0].id);
+    else issues.push({ name, status: files.length ? "ambiguous" : "missing" });
+  }
+  return { suggestions, issues };
+}
 
 test.afterEach(async ({}, info) => {
   if (info.status !== info.expectedStatus && next)
@@ -419,6 +522,97 @@ test("campaign spreadsheet edits by keyboard, autosaves and opens a sandboxed re
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.locator('iframe[title="Personalized email body"]').scrollIntoViewIfNeeded();
   await page.screenshot({ path: ".test-work/phase-7/campaign-mobile.png", fullPage: true });
+});
+
+test("campaign attachments upload files and a folder, show mapping status and support authorized downloads", async ({
+  page,
+  context,
+}) => {
+  const browserErrors = [];
+  page.on("pageerror", (error) => browserErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && !message.text().startsWith("Failed to load resource"))
+      browserErrors.push(message.text());
+  });
+  await signIn(context);
+  attachmentFiles.clear();
+  attachmentMappings.clear();
+  savedRows = [];
+  const directory = ".test-work/phase-8/June";
+  await mkdir(directory, { recursive: true });
+  await writeFile(directory + "/invoice.txt", "Synthetic folder invoice");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin + "/campaigns/" + senderId);
+  const importer = page.getByText("Paste rows or import CSV", { exact: true });
+  await importer.click();
+  const csv = page.getByLabel("Upload UTF-8 CSV");
+  await expect(csv).toBeEnabled();
+  await csv.setInputFiles({
+    name: "attachment-recipients.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "email,postal,attachment_file_names\npersonal@example.test,001,June/invoice.txt",
+    ),
+  });
+  await page.getByRole("button", { name: "Add to review" }).click();
+  const paste = page.getByLabel("Spreadsheet rows or email addresses");
+  await paste.fill("email\tpostal\tattachment_file_names\nshared@example.test\t002\tinvoice.txt");
+  await page.getByRole("button", { name: "Review paste" }).click();
+  await page.getByRole("button", { name: "Add to review" }).click();
+  await importer.click();
+  await expect(page.getByRole("status").filter({ hasText: "Recipients saved" })).toBeVisible();
+  await expect(page.getByLabel("attachment_file_names for row 1")).toHaveValue("June/invoice.txt");
+  await expect(page.getByLabel("attachment_file_names for row 2")).toHaveValue("invoice.txt");
+  const panel = page.getByRole("region", { name: "Campaign attachments" });
+  await expect(page.getByText("missing · June/invoice.txt")).toBeVisible();
+  const upload = panel.getByLabel("Upload files");
+  await expect(upload).toBeEnabled();
+  await upload.setInputFiles([
+    { name: "cover.txt", mimeType: "text/plain", buffer: Buffer.from("Cover") },
+    { name: "terms.txt", mimeType: "text/plain", buffer: Buffer.from("Terms") },
+  ]);
+  await expect(panel.getByText("2 of 2 files uploaded.")).toBeVisible();
+  await expect(panel.getByText("cover.txt", { exact: true })).toBeVisible();
+  await panel.getByLabel("Apply files to").selectOption("personalized");
+  const chooser = page.waitForEvent("filechooser");
+  await panel.getByRole("button", { name: "Upload folder" }).click();
+  await (await chooser).setFiles(directory);
+  await expect(panel.getByText("June/invoice.txt", { exact: true })).toBeVisible();
+  await upload.setInputFiles({
+    name: "invoice.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Duplicate"),
+  });
+  await expect(page.getByText("ambiguous · invoice.txt")).toBeVisible();
+  const first = page.getByRole("row").filter({ has: page.getByLabel("Email for row 1") });
+  const second = page.getByRole("row").filter({ has: page.getByLabel("Email for row 2") });
+  await first.getByText("Map files", { exact: true }).click();
+  await first.getByRole("button", { name: "Confirm filename matches" }).click();
+  await expect(first.getByText(/3 files/)).toBeVisible();
+  await second.getByText("Map files", { exact: true }).click();
+  await second.getByRole("checkbox", { name: "June/invoice.txt" }).check();
+  await second.getByRole("button", { name: "Save selection" }).click();
+  await expect(panel.getByText(/Shared by 2 recipients/)).toBeVisible();
+  const folderFile = panel.getByRole("listitem").filter({ hasText: "June/invoice.txt" });
+  const download = page.waitForEvent("download");
+  await folderFile.getByRole("link", { name: "Download" }).click();
+  expect((await download).suggestedFilename()).toBe("invoice.txt");
+  await upload.setInputFiles({
+    name: "quota.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Synthetic"),
+  });
+  await expect(panel.getByRole("alert")).toContainText("250 MB attachment allowance");
+  await panel.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: ".test-work/phase-8/campaign-desktop.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await panel.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: ".test-work/phase-8/campaign-mobile.png", fullPage: true });
+  await folderFile.getByRole("button", { name: "Remove" }).click();
+  await expect(first.getByText("Replacement required")).toBeVisible();
+  await expect(second.getByText("Replacement required")).toBeVisible();
+  expect(browserErrors).toEqual([]);
 });
 
 test("template editor saves current content and reopens the saved template at both widths", async ({

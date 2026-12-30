@@ -685,6 +685,129 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/campaigns/{id}/attachments:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      summary: List campaign files, recipient mappings and MIME body size estimates
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Owned files and recipient summaries. Private object keys are omitted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [files, rows, maxEncodedBytes]
+                    properties:
+                      files:
+                        type: array
+                        items: { $ref: "#/components/schemas/CampaignAttachment" }
+                      rows:
+                        type: array
+                        items: { $ref: "#/components/schemas/RecipientAttachmentSummary" }
+                      maxEncodedBytes: { type: integer, minimum: 0 }
+    post:
+      summary: Upload one file to an owned draft
+      security: [{ SupabaseBearer: [] }]
+      parameters:
+        - name: X-Attachment-Metadata
+          in: header
+          required: true
+          description: Percent-encoded JSON with filename, nullable relativePath and boolean common.
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary, maxLength: 10000000 }
+      responses:
+        "201":
+          description: File validated and stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/RecipientIdentifier" }
+        "400": { description: Invalid metadata or unsupported file contents. }
+        "413": { description: File exceeds 10 decimal MB. }
+        "422": { description: Account exceeds 250 decimal MB of attachment storage. }
+        "503": { description: Upload capacity or storage dependency unavailable. }
+  /api/v1/campaigns/{id}/attachments/match:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      summary: Match exact filenames for included draft rows with no confirmed attachment IDs
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Count of rows matched. Ambiguous and missing names require correction.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      matched: { type: integer, minimum: 0 }
+  /api/v1/campaigns/{id}/attachments/recipients/{recipient}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: recipient, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Replace a draft recipient's personalized attachment mappings
+      description: Use explicit attachment IDs or set automatic to confirm all unambiguous filename matches on this row.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                ids:
+                  type: array
+                  maxItems: 250
+                  items: { type: string, format: uuid }
+                automatic: { type: boolean, default: false }
+      responses:
+        "200": { description: Selection saved. }
+        "400": { description: An attachment is unavailable or matches are incomplete. }
+        "404": { description: Owned editable campaign or recipient required. }
+  /api/v1/campaigns/{id}/attachments/{file}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: file, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Disable access to an owned draft attachment and queue cleanup
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: File is unavailable and remains accounted until storage deletion. }
+        "404": { description: Owned editable campaign and ready file required. }
+  /api/v1/campaigns/{id}/attachments/{file}/content:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: file, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Download an owned file or preview a validated PNG or JPEG
+      security: [{ SupabaseBearer: [] }]
+      parameters:
+        - { name: preview, in: query, schema: { type: string, enum: ["1"] } }
+      responses:
+        "200":
+          description: Private, no-store binary content. Other types always download.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "404": { description: File is unavailable or outside the owned campaign. }
   /api/v1/campaigns/{id}/recipients:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -707,7 +830,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
     put:
       summary: Save ordered draft rows with a revision check
-      description: Requires rows, revision and mappings. Row IDs are omitted for new rows. Duplicate primary emails are allowed only on excluded rows.
+      description: Requires rows, revision and mappings. Row IDs are omitted for new rows. Duplicate primary emails are allowed only on excluded rows. Changes to attachment_file_names invalidate the row's personalized attachment selection.
       security: [{ SupabaseBearer: [] }]
       requestBody:
         required: true
@@ -733,7 +856,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
       summary: Export formula-safe campaign CSV
-      description: The blank query parameter defaults to 0. Use 1 to export headers only.
+      description: The blank query parameter defaults to 0. Use 1 to export headers only. Separate exact filenames or relative paths in attachment_file_names with semicolons.
       security: [{ SupabaseBearer: [] }]
       responses:
         "200":
@@ -1067,6 +1190,37 @@ components:
         type: string
         format: uuid
   schemas:
+    CampaignAttachment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        filename: { type: string }
+        relativePath: { type: [string, "null"] }
+        common: { type: boolean }
+        available: { type: boolean }
+        state: { type: string, enum: [legacy, pending, ready, deleting, expired] }
+        mimeType: { type: [string, "null"] }
+        sizeBytes: { type: integer, minimum: 0 }
+        assignments: { type: integer, minimum: 0 }
+    RecipientAttachmentSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        included: { type: boolean }
+        ids: { type: array, items: { type: string, format: uuid } }
+        suggestions: { type: array, items: { type: string, format: uuid } }
+        unavailable: { type: array, items: { type: string, format: uuid } }
+        issues:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              status: { type: string, enum: [missing, ambiguous, unavailable] }
+        count: { type: integer, minimum: 0 }
+        storedBytes: { type: integer, minimum: 0 }
+        encodedBodyBytes: { type: integer, minimum: 0 }
+        tooLarge: { type: boolean }
     ContactFields:
       { type: object, maxProperties: 64, additionalProperties: { type: string, maxLength: 4096 } }
     RecipientIdentifier: { type: object, properties: { id: { type: string, format: uuid } } }

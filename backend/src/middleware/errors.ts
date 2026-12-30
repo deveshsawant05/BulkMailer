@@ -25,6 +25,11 @@ const apiErrors = {
     message: "The delimited file is empty, malformed, or contains an unsupported cell.",
   },
   IMAGE_QUOTA: { status: 422, message: "Image storage allowance exceeded." },
+  ATTACHMENT_QUOTA: { status: 422, message: "Attachment storage allowance exceeded." },
+  ATTACHMENT_CLEANUP_PENDING: {
+    status: 409,
+    message: "Remove campaign attachments and wait for cleanup before deleting this draft.",
+  },
   PAYLOAD_TOO_LARGE: { status: 413, message: "Request body is too large." },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, message: "Unsupported request body encoding." },
   INTERNAL_ERROR: { status: 500, message: "Unexpected server error." },
