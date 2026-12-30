@@ -1,11 +1,15 @@
 "use client";
 import { getVisualOrigin } from "@/lib/templates/visual-origin";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { EditorHandle, ImageInput } from "./standard-editor";
 import { cleanPaste } from "./standard-editor";
 
 type Exported = Awaited<ReturnType<EditorHandle["capture"]>>;
 type VisualHandle = EditorHandle & { editImage(index: number, image: ImageInput): void };
+const subscribeToOrigin = () => () => {};
+const browserOrigin = () => getVisualOrigin(window.location.origin) ?? "";
+const serverOrigin = () => undefined;
+
 export function VisualEditor({
   value,
   variables,
@@ -18,10 +22,7 @@ export function VisualEditor({
   ready: (handle: VisualHandle | null) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [origin, setOrigin] = useState<string>();
-  useEffect(() => {
-    setOrigin(getVisualOrigin(window.location.origin) ?? "");
-  }, []);
+  const origin = useSyncExternalStore(subscribeToOrigin, browserOrigin, serverOrigin);
   const [active, setActive] = useState(false);
   const [failure, setFailure] = useState(false);
   const [reload, setReload] = useState(0);

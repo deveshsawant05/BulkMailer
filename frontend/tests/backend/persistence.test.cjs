@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
 const { readFileSync, readdirSync } = require("node:fs");
 const { test } = require("node:test");
 const { PGlite } = require("@electric-sql/pglite");
@@ -217,6 +218,54 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
   const copy = (await api("templates/" + visual.id + "/copy", "POST")).data;
   assert.equal(copy.editor_kind, "visual");
   assert.equal((await api("templates/" + copy.id, "GET", undefined, otherAccess)).status, 404);
+  const visualProbe = await api("templates/" + copy.id, "PUT", {
+    name: "Visual fixture export",
+    subject_template: "Fixture subject",
+    editor_kind: "visual",
+    editor_content: {
+      body: {
+        rows: [
+          {
+            columns: [
+              {
+                contents: [
+                  {
+                    type: "text",
+                    values: {
+                      text: "<strong>Design fixture</strong><script>fixture</script>",
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    body_template: "<strong>Export fixture</strong><script>fixture</script><svg></svg>",
+    revision: copy.revision,
+  });
+  assert.equal(visualProbe.status, 200);
+  const reopenedVisual = await api("templates/" + copy.id);
+  assert.equal(reopenedVisual.data.body_template, "<strong>Export fixture</strong>");
+  assert.equal(
+    reopenedVisual.data.editor_content.body.rows[0].columns[0].contents[0].values.text,
+    "<strong>Design fixture</strong>",
+  );
+  const legacyId = randomUUID();
+  await db.query(
+    `insert into public.templates (id,user_id,name,subject_template,body_template)
+     values ($1,$2,'Stored fixture','Subject',$3)`,
+    [
+      legacyId,
+      owner,
+      '<strong>Legacy fixture</strong><script>fixture</script><iframe src="https://example.invalid"></iframe>',
+    ],
+  );
+  assert.equal(
+    (await api("templates/" + legacyId)).data.body_template,
+    "<strong>Legacy fixture</strong>",
+  );
 
   const png = await sharp({ create: { width: 24, height: 24, channels: 3, background: "blue" } })
     .png()
@@ -225,6 +274,38 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
   const upload = await api("template-images", "POST", png);
   assert.equal(upload.status, 200);
   const assetId = new URL(upload.data.url).pathname.split("/").at(-1).split(".")[0];
+  const sharedFixtureId = randomUUID();
+  await db.query(
+    `insert into public.templates (id, name, subject_template, body_template, published_at)
+     values ($1, 'Shared image fixture', 'Subject', $2, now())`,
+    [sharedFixtureId, '<img src="' + upload.data.url + '" alt="Shared image">'],
+  );
+  await db.query("insert into public.image_references (image_id, template_id) values ($1,$2)", [
+    assetId,
+    sharedFixtureId,
+  ]);
+  const sharedImageCopy = await api(
+    "templates/" + sharedFixtureId + "/copy",
+    "POST",
+    undefined,
+    otherAccess,
+  );
+  assert.equal(sharedImageCopy.status, 200);
+  await db.query("delete from public.templates where id=$1", [sharedFixtureId]);
+  assert.match(
+    (await api("templates/" + sharedImageCopy.data.id, "GET", undefined, otherAccess)).data
+      .body_template,
+    /Shared image/,
+  );
+  assert.equal(
+    (await db.query("select unreferenced_at from public.image_assets where id=$1", [assetId]))
+      .rows[0].unreferenced_at,
+    null,
+  );
+  assert.equal(
+    (await api("templates/" + sharedImageCopy.data.id, "DELETE", undefined, otherAccess)).status,
+    200,
+  );
   if (liveStorage) {
     const response = await fetch(upload.data.url);
     assert.equal(response.status, 200);
@@ -258,11 +339,22 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
   assert.equal((await api("templates/" + created.data.id, "GET")).data.favourite, true);
   const signature = await api("signatures", "POST", {
     name: "Fixture sign-off",
-    body_html: '<p>Regards</p><img src="' + upload.data.url + '" alt="Fixture">',
+    body_html:
+      '<p>Regards</p><img src="' + upload.data.url + '" alt="Fixture"><script>fixture</script>',
   });
   assert.equal(signature.status, 200);
+  const savedSignature = (await api("signatures")).data.find(
+    (item) => item.id === signature.data.id,
+  );
+  assert.match(savedSignature.body_html, /Regards/);
+  assert.doesNotMatch(savedSignature.body_html, /<script/);
   assert.equal((await api("signatures", "GET", undefined, otherAccess)).data.length, 0);
   assert.equal((await api("signatures/" + signature.data.id, "DELETE")).status, 200);
+  assert.equal(
+    (await db.query("select unreferenced_at from public.image_assets where id=$1", [assetId]))
+      .rows[0].unreferenced_at,
+    null,
+  );
   const updatedTemplate = await api("templates/" + created.data.id, "PUT", {
     ...tagged,
     name: "Latest",
@@ -291,12 +383,42 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
     { key: "first_name", fallback: "Friend", required: true },
   ]);
   assert.equal(snapshot.data.gmail_connection_id, null);
+  const replacement = randomUUID();
+  await db.query(
+    "insert into public.image_assets (id,user_id,extension,size_bytes,state) values ($1,$2,'png',100,'ready')",
+    [replacement, owner],
+  );
+  const replacementTemplate = {
+    ...tagged,
+    editor_content: {
+      type: "doc",
+      content: [
+        {
+          type: "image",
+          attrs: {
+            src: assetOrigin + "/images/" + replacement + ".png",
+            alt: "Replacement fixture",
+          },
+        },
+      ],
+    },
+  };
+  assert.equal(
+    (await api("templates/" + created.data.id, "PUT", { ...replacementTemplate, revision: 1 }))
+      .status,
+    200,
+  );
+  assert.match(
+    (await api("templates/" + created.data.id)).data.body_template,
+    /Replacement fixture/,
+  );
+  assert.match((await api("campaigns/" + snapshot.data.id)).data.body_template, /Fixture image/);
   assert.equal(
     (
       await api("templates/" + created.data.id, "PUT", {
         ...tagged,
         subject_template: "Revised",
-        revision: 1,
+        revision: 2,
       })
     ).status,
     200,

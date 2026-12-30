@@ -22,6 +22,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
           "Content-Type": "text/html; charset=utf-8",
           "Content-Disposition": 'attachment; filename="' + filename + '.html"',
           "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+          "Referrer-Policy": "no-referrer",
           "Cache-Control": "no-store",
         },
       },

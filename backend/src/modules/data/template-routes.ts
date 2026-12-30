@@ -7,6 +7,8 @@ import {
   legacyDesign,
   renderExamples,
   safeEmail,
+  object,
+  standardDesign,
   standardHtml,
   subject,
   variableKeys,
@@ -53,10 +55,20 @@ function serialize(row: unknown, detail: boolean) {
     .object({ body_template: z.string(), editor_content: z.unknown() })
     .passthrough()
     .parse(row);
+  const content = value.editor_content;
+  let editorContent = null;
+  if (detail) {
+    if (object(content)) {
+      editorContent =
+        value.editor_kind === "visual" ? visualDesign(content) : standardDesign(content);
+    } else {
+      editorContent = legacyDesign(value.body_template);
+    }
+  }
   return {
     ...value,
     body_template: safeEmail(value.body_template),
-    editor_content: detail ? (value.editor_content ?? legacyDesign(value.body_template)) : null,
+    editor_content: editorContent,
   };
 }
 
@@ -178,7 +190,7 @@ export function templateRoutes(
     const content = values.editor_content
       ? kind === "visual"
         ? visualDesign(values.editor_content)
-        : values.editor_content
+        : standardDesign(values.editor_content)
       : null;
     const body =
       kind === "standard" && content
@@ -318,15 +330,16 @@ export function templateRoutes(
 
   router.get(
     "/signatures",
-    route(
-      async (query, owner) =>
-        (
-          await query(
-            "select id,name,body_html from public.signatures where user_id=$1 order by name,id",
-            [owner],
-          )
-        ).rows,
-    ),
+    route(async (query, owner) => {
+      const result = await query(
+        "select id,name,body_html from public.signatures where user_id=$1 order by name,id",
+        [owner],
+      );
+      return result.rows.map((row) => {
+        const saved = z.object({ id: uuid, name, body_html: z.string() }).parse(row);
+        return { ...saved, body_html: safeEmail(saved.body_html) };
+      });
+    }),
   );
   async function saveSignature(query: Query, owner: string, request: Request, id?: string) {
     const value = checked(signature, request.body);

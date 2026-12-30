@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { availablePort, sandbox, waitFor } from "../fixtures/next-sandbox.cjs";
 
@@ -36,6 +36,7 @@ let origin;
 let calls;
 let draft;
 let savedTemplate;
+let previewFixture;
 let templateWrites = [];
 let rejectSave = false;
 let next;
@@ -73,7 +74,7 @@ test.beforeAll(async () => {
       return res.end(JSON.stringify({ data: savedTemplate }));
     }
     if (req.url === "/api/v1/templates/" + templateId)
-      return res.end(JSON.stringify({ data: savedTemplate ?? template }));
+      return res.end(JSON.stringify({ data: previewFixture ?? savedTemplate ?? template }));
     switch (req.url) {
       case "/api/v1/template-preview": {
         let payload = "";
@@ -83,8 +84,37 @@ test.beforeAll(async () => {
         break;
       }
       case "/api/v1/template-library":
+        data = previewFixture ? [{ ...previewFixture, name: "Shared fixture" }] : [];
+        break;
       case "/api/v1/signatures":
-        data = [];
+        data = [
+          {
+            id: senderId,
+            name: "Fixture signature",
+            body_html: "<em>Fixture sign-off</em><svg><title>fixture</title></svg>",
+          },
+        ];
+        break;
+      case "/api/v1/campaigns/" + senderId:
+        data = {
+          id: senderId,
+          user_id: owner,
+          template_id: templateId,
+          gmail_connection_id: null,
+          name: "Fixture snapshot",
+          description: "",
+          status: "DRAFT",
+          subject_template: template.subject_template,
+          body_template: previewFixture?.body_template ?? template.body_template,
+          recipient_count: 0,
+          sent_count: 0,
+          failed_count: 0,
+          scheduled_at: null,
+          started_at: null,
+          finished_at: null,
+          created_at: now,
+          updated_at: now,
+        };
         break;
       case "/api/v1/template-categories":
         data = [{ slug: "newsletters", label: "Newsletters" }];
@@ -96,7 +126,7 @@ test.beforeAll(async () => {
         data = [];
         break;
       case "/api/v1/templates":
-        data = [savedTemplate ?? template];
+        data = [previewFixture ?? savedTemplate ?? template];
         break;
       case "/api/v1/gmail/oauth/start":
         calls.push(req.method);
@@ -138,6 +168,7 @@ test.beforeAll(async () => {
     NEXT_PUBLIC_SUPABASE_URL: fixture,
     AUTH_APP_ORIGIN: origin,
     BACKEND_BASE_URL: fixture,
+    NEXT_PUBLIC_IMAGE_ORIGIN: "https://fixture.cloudfront.net",
   });
   await waitFor(() => next.log().includes("Ready"), "Signed-in workspace fixture did not start");
 });
@@ -193,12 +224,27 @@ test("signed-in desktop and mobile sender management, identity and native POST",
   await expect(page.getByRole("button", { name: "Connect Gmail" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: ".test-work/phase-5/senders-mobile.png" });
-  const toggle = page.getByRole("button", { name: "Toggle workspace navigation" });
+  const header = page
+    .locator("header")
+    .filter({ has: page.getByRole("heading", { name: "Gmail senders" }) });
+  const toggle = header.getByRole("button", { name: "Toggle workspace navigation" });
+  await expect(toggle).toBeVisible();
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toBeVisible();
+  await page.screenshot({ path: ".test-work/phase-5/senders-mobile-drawer.png" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  const settings = page.getByRole("dialog").getByRole("link", { name: "Settings" });
+  await expect(settings).toHaveAttribute("aria-current", "page");
+  await settings.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Gmail senders" })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await expect(toggle).toBeHidden();
 
   const native = await browser.newContext({ javaScriptEnabled: false });
   try {
@@ -252,6 +298,22 @@ test("template editor saves current content and reopens the saved template at bo
   });
   expect(templateWrites.at(-1).editor_content.type).toBe("doc");
   const body = page.getByRole("textbox", { name: "Email body" });
+  await body.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(
+      "text/html",
+      "<strong>Pasted formatting</strong><script>fixture</script>" +
+        '<img src="data:image/png;base64,AA" onerror="void(0)" alt="Fixture">',
+    );
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    );
+  });
+  await expect(body.locator("strong")).toHaveText("Pasted formatting");
+  await expect(body.locator("script, [onerror], img[src^='data:']")).toHaveCount(0);
+  await page.getByRole("button", { name: "Insert", exact: true }).click();
+  await expect(body.locator("em")).toHaveText("Fixture sign-off");
+  await expect(body.locator("svg")).toHaveCount(0);
   rejectSave = true;
   await body.fill("Changed draft");
   await page.getByRole("button", { name: "Save now" }).click();
@@ -278,6 +340,95 @@ test("template editor saves current content and reopens the saved template at bo
   await page.screenshot({ path: ".test-work/phase-6/library-mobile.png" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({ path: ".test-work/phase-6/library-desktop.png" });
+});
+
+test("personal and shared HTML stays isolated in thumbnails, previews and source", async ({
+  page,
+  context,
+}) => {
+  const managed = "https://fixture.cloudfront.net/images/fixture.png";
+  const external = "https://resource.example.invalid/fixture.png";
+  const html = [
+    "<strong>Fixture formatting</strong>",
+    "<script>document.documentElement.dataset.executed = 'yes'</script>",
+    '<img src="' + managed + '" alt="Managed fixture">',
+    '<img src="' + external + '" alt="External fixture">',
+    '<div style="background-image:url(' + external + ')">CSS fixture</div>',
+    '<iframe src="' + external + '"></iframe>',
+    '<form action="' + external + '"><button>Fixture form</button></form>',
+  ].join("");
+  previewFixture = { ...template, name: "Personal fixture", body_template: html };
+  const requests = [];
+  await page.route(
+    /^https:\/\/(?:fixture\.cloudfront\.net|resource\.example\.invalid)\//,
+    async (route) => {
+      requests.push(route.request().url());
+      await route.fulfill({ status: 204 });
+    },
+  );
+  try {
+    await signIn(context);
+    await page.goto(origin + "/templates");
+    for (const name of ["Personal fixture", "Shared fixture"]) {
+      if (name === "Shared fixture")
+        await page.getByRole("button", { name: "Premade library" }).click();
+      const thumbnail = page.locator('iframe[title="' + name + '"]');
+      await expect(thumbnail).toHaveAttribute("sandbox", "");
+      await expect(thumbnail.contentFrame().locator("strong")).toHaveText("Fixture formatting");
+      await expect(thumbnail.contentFrame().locator("html")).not.toHaveAttribute("data-executed");
+      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      const preview = page.locator('iframe[title="Desktop email preview"]');
+      await expect(preview).toHaveAttribute("sandbox", "");
+      await expect(preview.contentFrame().locator("body")).toHaveAttribute("inert", "");
+      await expect(preview.contentFrame().locator("html")).not.toHaveAttribute("data-executed");
+      const isolated = await preview
+        .contentFrame()
+        .locator("html")
+        .evaluate((root) => {
+          const child = root.ownerDocument.defaultView;
+          const denied = (read) => {
+            try {
+              read();
+              return false;
+            } catch (error) {
+              return error.name === "SecurityError";
+            }
+          };
+          return denied(() => child.parent.document) && denied(() => child.localStorage);
+        });
+      expect(isolated).toBe(true);
+      await page.getByRole("button", { name: "HTML source" }).click();
+      const source = page.getByRole("textbox", { name: "Rendered HTML source" });
+      await expect(source).toHaveValue(html);
+      await expect(source).not.toBeEditable();
+      await expect(page).toHaveURL(origin + "/templates");
+    }
+    expect(requests).toContain(managed);
+    expect(requests).not.toContain(external);
+    previewFixture = { ...previewFixture, body_template: "<strong>Rendered fixture</strong>" };
+    const url = origin + "/templates/" + templateId + "/html";
+    const attachment = await context.request.get(url);
+    expect(attachment.headers()["content-disposition"]).toMatch(/^attachment;/);
+    expect(attachment.headers()["content-security-policy"]).toContain("default-src 'none'");
+    expect(await attachment.text()).toContain("<strong>Rendered fixture</strong>");
+    const downloaded = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Download HTML" }).click();
+    const download = await downloaded;
+    expect(await readFile(await download.path(), "utf8")).toContain(
+      "<strong>Rendered fixture</strong>",
+    );
+    await expect(page).toHaveURL(origin + "/templates");
+    previewFixture.body_template = html;
+    await page.goto(origin + "/campaigns/" + senderId);
+    await page.getByRole("button", { name: "Preview campaign email" }).click();
+    const snapshot = page.locator('iframe[title="Desktop email preview"]');
+    await expect(snapshot).toHaveAttribute("sandbox", "");
+    await expect(snapshot.contentFrame().locator("strong")).toHaveText("Fixture formatting");
+    await expect(snapshot.contentFrame().locator("html")).not.toHaveAttribute("data-executed");
+    expect(requests).not.toContain(external);
+  } finally {
+    previewFixture = undefined;
+  }
 });
 
 test("live visual editor authors editable image metadata and variable content", async ({
@@ -325,6 +476,11 @@ test("live visual editor authors editable image metadata and variable content", 
   await page.getByRole("button", { name: "Save now" }).click();
   await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
   expect(templateWrites.at(-1).editor_content.body.rows.length).toBeGreaterThan(0);
+  await page.goto(origin + "/templates/" + templateId + "/edit");
+  await expect(page.getByRole("button", { name: "Save now" })).toBeEnabled({ timeout: 35000 });
+  await page.getByRole("button", { name: "Find images in design" }).click();
+  await page.getByLabel("Change image").selectOption("0");
+  await expect(page.getByLabel("Alternative text")).toHaveValue("Updated image description");
   await page.screenshot({ path: ".test-work/phase-6/visual-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: ".test-work/phase-6/visual-mobile.png" });

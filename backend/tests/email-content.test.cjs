@@ -4,6 +4,7 @@ const sharp = require("sharp");
 const {
   safeEmail,
   renderExamples,
+  standardDesign,
   standardHtml,
   visualDesign,
 } = require("../dist/modules/data/email-content.js");
@@ -13,6 +14,7 @@ test("stored email formatting survives while active HTML and external CSS are re
   const html = safeEmail(
     '<p style="color:#113399;background-image:url(https://example.invalid/p)">Email</p>' +
       '<form><input name="example"></form><iframe src="https://example.invalid/"></iframe>' +
+      '<script>fixture</script><meta http-equiv="refresh" content="0;url=https://example.invalid/">' +
       '<a href="javascript:void(0)" onclick="void(0)">Link</a><img src="data:image/png;base64,AA" alt="Image">' +
       '<svg><title>SVG</title></svg><style>@import "https://example.invalid";</style>',
   );
@@ -20,8 +22,19 @@ test("stored email formatting survives while active HTML and external CSS are re
   assert.match(html, /alt="Image"/);
   assert.doesNotMatch(
     html,
-    /iframe|form|onclick|javascript|data:image|background-image|@import|<svg/,
+    /iframe|form|onclick|javascript|data:image|background-image|@import|<svg|<script|<meta/,
   );
+});
+
+test("editable document attributes preserve supported formatting and reject extra CSS declarations", () => {
+  const attrs = {
+    color: "#113399",
+    lineHeight: "1.5",
+    fontFamily: "Arial; background-image: url(https://example.invalid/fixture)",
+    colwidth: [120, 240],
+  };
+  const doc = { type: "doc", content: [{ type: "paragraph", attrs }] };
+  assert.deepEqual(standardDesign(doc).content[0].attrs, { ...attrs, fontFamily: null });
 });
 
 test("contextual examples preserve structure, encode URL segments and reject header controls", () => {

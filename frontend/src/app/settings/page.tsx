@@ -1,6 +1,7 @@
 import { Mail, Plus } from "lucide-react";
 import { z } from "zod";
 import Sidebar from "@/components/global/sidebar";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -148,9 +149,14 @@ export default async function SettingsPage({
   return (
     <Sidebar>
       <main className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6">
-        <header className="flex flex-wrap items-start justify-between gap-3">
+        <header className="page-head flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Gmail senders</h1>
+            <div className="flex items-center gap-2">
+              <div className="md:hidden">
+                <SidebarTrigger />
+              </div>
+              <h1 className="text-2xl font-semibold tracking-tight">Gmail senders</h1>
+            </div>
             <p className="mt-1 max-w-xl text-sm text-muted-foreground">
               Connect Gmail separately from sign-in. Verification sends one fixed email to the
               connected address.

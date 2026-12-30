@@ -294,6 +294,47 @@ const invalid = () => {
 };
 const quote = (value: unknown) => (typeof value === "string" ? escapeHtml(value) : "");
 
+const standardStyleAttributes = new Set([
+  "textAlign",
+  "align",
+  "fontFamily",
+  "fontSize",
+  "color",
+  "backgroundColor",
+  "lineHeight",
+]);
+
+// Tiptap reads stored attributes directly when it mounts the editable document.
+export function standardDesign(document: Record<string, unknown>) {
+  let count = 0;
+  function clean(value: unknown, depth: number): unknown {
+    if (depth > 75 || ++count > 70000) return invalid();
+    if (Array.isArray(value)) return value.map((item) => clean(item, depth + 1));
+    if (!object(value)) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => {
+        if (standardStyleAttributes.has(key)) {
+          return [key, typeof item === "string" && styleValue.test(item) ? item : null];
+        }
+        if (key === "colwidth") {
+          return [
+            key,
+            Array.isArray(item) &&
+            item.every((width) => typeof width === "number" && Number.isFinite(width))
+              ? item
+              : null,
+          ];
+        }
+        if (key === "src" || key === "href") {
+          return [key, typeof item === "string" && emailUrl(item, key === "src") ? item : null];
+        }
+        return [key, clean(item, depth + 1)];
+      }),
+    );
+  }
+  return clean(document, 0) as Record<string, unknown>;
+}
+
 export function standardHtml(document: Record<string, unknown>) {
   let count = 0;
   function render(node: unknown, parent: string, depth: number): string {
