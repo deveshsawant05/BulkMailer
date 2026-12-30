@@ -44,3 +44,5 @@ The development database now has 22 application tables. The cutover preserved th
 ## Phase 5 boundary
 
 Phase 5 is complete for development. It adds send-only Gmail sender management, shared mailbox identity, local disconnection, explicit verification, a compact authenticated shell and sender-free drafting. The owner completed live Google authorization, and hosted read-only checks found two distinct mailboxes with Gmail-accepted verification records, one active sender and one locally disconnected sender. Hosted isolation and regression evidence were retained. Public release remains gated by Google OAuth and production security requirements. [Phase 5 evidence](phases/phase-5-completion.md)
+
+Phase 10 work has started with the backend MIME and Gmail media-upload modules. Campaign sending remains paused. [Phase 10 progress](phases/phase-10-progress.md)

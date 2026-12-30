@@ -27,3 +27,7 @@ Development Supabase has migration `20261229000600`. The approved Phase 6 work a
 AWS S3 is the standard object store. Development email images use `bulkmailer-dev-email-images-p6-5a934c` in Sydney and `dy7npubbzvpxh.cloudfront.net` with OAC restricted to `images/*`. Local Express uses the scoped writer profile. Keep the provider CA for restricted PostgreSQL connections. [Storage setup and lifecycle](ARCHITECTURE.md#object-storage), [Phase 6 verification](TESTING.md#phase-6-acceptance), [security register](SECURITY_FINDINGS.md)
 
 Phase 6 development acceptance is complete. The main hardening checkpoint is `b0b2afb`. See the [completion report](phases/phase-6-completion.md) for SEC-002, real PostgreSQL quota and cleanup evidence, the Settings drawer correction, working-tree exceptions and release requirements. The comprehensive authenticated redesign remains deferred. Preserve the uncommitted owner shell and capture files. Phase 7 development work is recorded above.
+
+## Phase 10 in progress
+
+The backend MIME and Gmail media-upload modules have synthetic test coverage. They have no campaign or worker entry point. Start integration at the durable submission boundary before enabling any routes. [Phase 10 progress](phases/phase-10-progress.md)
