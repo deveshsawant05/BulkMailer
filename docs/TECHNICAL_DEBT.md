@@ -20,3 +20,7 @@ See the status and deferred work for each item. Their scope is separate from [se
 Phase 2 keeps the Next.js key pre-bundle guard in place and maintains equivalent key classification in the independently installable backend. The contract suite checks both against the same fixture matrix when either boundary changes. Current first-party backend TypeScript is strict, with `skipLibCheck` for the Supabase SDK's conflicting WebAuthn declaration. Revisit that setting when the SDK declaration is compatible with the compiler's WebAuthn types.
 
 Phase 5 retires frontend Google credential handling and the temporary bridge. It leaves the Phase 4 profile and preference foundations for a separate account-settings scope. The eventual delivery implementation must consume verification usage by shared mailbox and revisit credential refresh and authorization status at send time.
+
+## Delivery follow-up
+
+Phase 11 retains rolling-window quotas, scheduling, retry rules and operator resolution of uncertain submissions. Before production, verify sustained AOF rewrite behavior at the target EC2 memory budget and the production network and credentials. [EC2 runbook](DELIVERY_REDIS.md)

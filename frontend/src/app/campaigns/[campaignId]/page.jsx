@@ -15,6 +15,9 @@ import { getCampaignById } from "@/app/actions/campaigns";
 import { getCampaignAttachments } from "@/app/actions/campaign-attachments";
 import { DuplicateCampaignForm } from "@/components/campaigns/duplicate-campaign-form";
 
+import { CampaignDelivery } from "@/components/campaigns/campaign-delivery";
+import { getDeliveryProgress } from "@/app/actions/delivery";
+
 const statusStyles = {
   DRAFT:
     "bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700",
@@ -35,12 +38,13 @@ export default async function CampaignDetailsPage({ params, searchParams }) {
   const { save } = await searchParams;
   const { data: campaign } = await getCampaignById(campaignId);
   const status = campaign?.status ?? "DRAFT";
-  const [choices, recipientData, catalog, attachments, senders] = await Promise.all([
+  const [choices, recipientData, catalog, attachments, senders, delivery] = await Promise.all([
     campaign && status === "DRAFT" ? getTemplateChoices() : null,
     campaign ? getCampaignWorkbook(campaign.id) : null,
     campaign && status === "DRAFT" ? getRecipientCatalog() : null,
     campaign ? getCampaignAttachments(campaign.id) : null,
     campaign && status === "DRAFT" ? getPreparationSenders() : null,
+    campaign && status !== "DRAFT" ? getDeliveryProgress(campaign.id) : null,
   ]);
 
   return (
@@ -102,6 +106,8 @@ export default async function CampaignDetailsPage({ params, searchParams }) {
                   senders={senders}
                   saveFailed={save === "failed"}
                 />
+              ) : delivery ? (
+                <CampaignDelivery id={campaign.id} initial={delivery} />
               ) : (
                 <>
                   <CampaignTemplate campaign={campaign} choices={[]} />

@@ -43,6 +43,16 @@ const sender = z.object({
 });
 export const campaignReview = z.object({
   evidence: z.string(),
+  senderId: z.uuid().nullable().optional(),
+  deliveryMode: z.enum(["disabled", "synthetic", "controlled"]).optional(),
+  approval: z
+    .object({
+      to: z.string(),
+      cc: z.array(z.string()),
+      bcc: z.array(z.string()),
+      subject: z.string(),
+    })
+    .optional(),
   campaign: z.object({ name: z.string(), template: z.string().nullable() }),
   sender: sender.nullable(),
   counts: z.object({

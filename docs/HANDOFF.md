@@ -30,4 +30,4 @@ Phase 6 development acceptance is complete. The main hardening checkpoint is `b0
 
 ## Phase 10 in progress
 
-The backend MIME and Gmail media-upload modules have synthetic test coverage. They have no campaign or worker entry point. Start integration at the durable submission boundary before enabling any routes. [Phase 10 progress](phases/phase-10-progress.md)
+EC2 Redis is deployed on the existing Sydney instance with loopback SSM. The opt-in producer and separate worker use the private delivery migration and shared MIME/provider engine. Keep delivery disabled against hosted Supabase until the migration is applied. Hosted administrator access and exact live Gmail approval are pending. [Phase 10 progress](phases/phase-10-progress.md)

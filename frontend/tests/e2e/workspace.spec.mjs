@@ -46,6 +46,7 @@ let savedRows = [];
 let revision = 0;
 let preparation = { step: 0, revision: 0 };
 let checklistDismissed = false;
+let deliveryFixture = null;
 const suppressions = new Map();
 let savedContacts = [];
 const attachmentPath = "/api/v1/campaigns/" + senderId + "/attachments";
@@ -138,6 +139,44 @@ test.beforeAll(async () => {
       return res.end(JSON.stringify({ data: previewFixture ?? savedTemplate ?? template }));
     if (req.url.startsWith("/api/v1/contacts?"))
       return res.end(JSON.stringify({ data: { rows: savedContacts, next: null } }));
+    const path = new URL(req.url, origin);
+    if (deliveryFixture && path.pathname === "/api/v1/campaigns/" + senderId + "/test-delivery") {
+      if (req.method === "POST") {
+        deliveryFixture.testConfirmation = await jsonBody(req);
+        return res.end(JSON.stringify({ data: { id: copyId } }));
+      }
+      return res.end(
+        JSON.stringify({
+          data: {
+            destination: "fixture@example.test",
+            sender: "pending@gmail.com",
+            recipient: path.searchParams.get("recipient"),
+            evidence: "b".repeat(64),
+            files: [{ id: copyId, filename: "invoice.txt", available: true }],
+            progress: deliveryFixture.testConfirmation
+              ? { state: "accepted", address: "fixture@example.test" }
+              : null,
+          },
+        }),
+      );
+    }
+    if (deliveryFixture && path.pathname === "/api/v1/campaigns/" + senderId + "/delivery") {
+      const q = path.searchParams.get("q") ?? "";
+      const rows = [
+        { position: 0, address: "person@example.test", state: "accepted" },
+        { position: 1, address: "blocked@example.test", state: "blocked" },
+      ].filter(({ address }) => address.includes(q));
+      return res.end(
+        JSON.stringify({
+          data: {
+            mode: "synthetic",
+            state: "finished",
+            counts: { accepted: 1, blocked: 1 },
+            rows,
+          },
+        }),
+      );
+    }
     switch (req.url) {
       case attachmentPath: {
         const rows = savedRows.map((row) => {
@@ -234,9 +273,15 @@ test.beforeAll(async () => {
         data = { settings_revision: preparation.revision };
         break;
       }
+      case "/api/v1/campaigns/" + senderId + "/launch":
+        if (!deliveryFixture) return res.writeHead(404).end("{}");
+        deliveryFixture.confirmation = await jsonBody(req);
+        return res.end(JSON.stringify({ data: { id: senderId, mode: "synthetic" } }));
       case "/api/v1/campaigns/" + senderId + "/validation":
         data = {
           evidence: "a".repeat(64),
+          senderId,
+          deliveryMode: deliveryFixture ? "synthetic" : "disabled",
           campaign: { name: preparation.name ?? "Fixture snapshot", template: "Fixture template" },
           sender: {
             email: sender.gmail_email,
@@ -343,7 +388,8 @@ test.beforeAll(async () => {
             ? (preparation.name ?? "Fixture snapshot")
             : "Fixture snapshot (copy)",
           description: "",
-          status: "DRAFT",
+          status:
+            req.url.endsWith(senderId) && deliveryFixture?.confirmation ? "COMPLETED" : "DRAFT",
           subject_template: template.subject_template,
           body_template: previewFixture?.body_template ?? template.body_template,
           recipient_count: 0,
@@ -1172,4 +1218,78 @@ test("owner can add and remove suppression with native POST", async ({ page, con
     .click();
   await expect(entry).toHaveCount(0);
   expect(suppressions.size).toBe(0);
+});
+
+test("campaign simulation confirms counts and renders searchable delivery progress", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(60000);
+  await signIn(context);
+  const prior = { preparation, savedRows };
+  deliveryFixture = {};
+  preparation = { step: 5, revision: 0, sender: senderId };
+  savedRows = [
+    { id: randomUUID(), email: "person@example.test", included: true, values: { postal: "1000" } },
+    { id: randomUUID(), email: "blocked@example.test", included: true, values: { postal: "2000" } },
+  ];
+  try {
+    await mkdir(".test-work/phase-10", { recursive: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(origin + "/campaigns/" + senderId);
+    const warning = page.getByRole("checkbox", { name: /I have reviewed this warning/ });
+    await expect(async () => {
+      if (!(await warning.isVisible()))
+        await page.getByRole("button", { name: "Validate saved campaign" }).click();
+      await expect(warning).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 15000 });
+    await warning.check();
+    await page
+      .getByLabel("Personalize from recipient")
+      .selectOption({ label: "person@example.test" });
+    await expect(page.getByText("invoice.txt", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Include these campaign attachments")).not.toBeChecked();
+    await page.getByLabel("Confirm this test simulation").check();
+    await page.getByRole("button", { name: "Queue test" }).click();
+    await expect(page.getByText("Latest test outcome: Simulated acceptance")).toBeVisible();
+    expect(deliveryFixture.testConfirmation).toEqual({
+      destination: "fixture@example.test",
+      recipient: savedRows[0].id,
+      evidence: "b".repeat(64),
+      confirmed: true,
+      attachments: false,
+    });
+    const launch = page.getByRole("button", { name: "Launch simulation" });
+    await expect(launch).toBeEnabled();
+    await page
+      .getByRole("checkbox", { name: /Confirm 2 messages to 4 envelope addresses/ })
+      .check();
+    await page.screenshot({ path: ".test-work/phase-10/launch-desktop.png", fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    await page.screenshot({ path: ".test-work/phase-10/launch-mobile.png", fullPage: true });
+    await launch.click();
+    await expect(page.getByRole("heading", { name: "Delivery simulation" })).toBeVisible();
+    expect(deliveryFixture.confirmation).toEqual({
+      evidence: "a".repeat(64),
+      sender: senderId,
+      messages: 2,
+      addresses: 4,
+      acknowledged: true,
+      mode: "synthetic",
+    });
+    await expect(page.getByRole("cell", { name: "person@example.test" })).toBeVisible();
+    await page.screenshot({ path: ".test-work/phase-10/progress-mobile.png", fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({ path: ".test-work/phase-10/progress-desktop.png", fullPage: true });
+    await page.getByRole("searchbox", { name: "Search recipients" }).fill("blocked");
+    await expect(page.getByRole("cell", { name: "person@example.test" })).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: "blocked@example.test" })).toBeVisible();
+  } finally {
+    deliveryFixture = null;
+    preparation = prior.preparation;
+    savedRows = prior.savedRows;
+  }
 });

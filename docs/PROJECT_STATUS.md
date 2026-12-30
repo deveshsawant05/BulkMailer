@@ -10,10 +10,10 @@ BulkMailer is a pre-release app for preparing personalized email campaigns. The 
 | Recipients and personalization | Phase 7 development acceptance is complete for owned contacts, lists, tags, custom fields, CSV workflows and independent draft workbooks. Development Supabase records migration `20261229000700`. [Phase 7 evidence](phases/phase-7-completion.md) |
 | Templates and campaign drafts | Phase 6 development acceptance is complete. The development database has the Phase 6 migration. [Phase 6 evidence](phases/phase-6-completion.md) |
 | Sign-in and Gmail connection | Phase 3 implements email registration, password sign-in, Google PKCE, link-based signup verification and recovery, and local/global logout. Phase 5 implements separate Gmail sender authorization, verification and owned connection management. Follow the [security register](SECURITY_FINDINGS.md) for hosted verification and release gaps. |
-| Analytics and delivery | Basic dashboard statistics exist. Delivery, scheduling, and full analytics remain pending. |
+| Analytics and delivery | Development delivery and progress are implemented. Hosted and live acceptance remain open. Scheduling and full analytics remain pending. |
 | Engineering foundation | Phase 1 local implementation complete. Hosted CI verification is pending. |
 | Backend | Express is the sole business persistence authority. Development uses versioned migrations through Phase 9 and two verified, restricted runtime logins. [Phase 4 evidence](phases/phase-4-completion.md) |
-| Workers | Planned in the [roadmap](ROADMAP.md). |
+| Workers | Separate local BullMQ worker with EC2 Redis over SSM. [Redis setup](DELIVERY_REDIS.md) |
 
 The owner must verify the real Supabase key class, configure the local environment privately, and arrange authorized hosted verification. Before approving any push, review Vercel's production-branch linkage and automatic deployment settings. A future approved deployment will use `frontend/` as its root and keep the authorized callback URLs. The release blockers in the security register take priority over public deployment.
 
@@ -45,4 +45,6 @@ The development database now has 22 application tables. The cutover preserved th
 
 Phase 5 is complete for development. It adds send-only Gmail sender management, shared mailbox identity, local disconnection, explicit verification, a compact authenticated shell and sender-free drafting. The owner completed live Google authorization, and hosted read-only checks found two distinct mailboxes with Gmail-accepted verification records, one active sender and one locally disconnected sender. Hosted isolation and regression evidence were retained. Public release remains gated by Google OAuth and production security requirements. [Phase 5 evidence](phases/phase-5-completion.md)
 
-Phase 10 work has started with the backend MIME and Gmail media-upload modules. Campaign sending remains paused. [Phase 10 progress](phases/phase-10-progress.md)
+Campaign sending remains paused by default. [Phase 10 progress](phases/phase-10-progress.md)
+
+Phase 10 development delivery is behind opt-in configuration. The existing EC2 instance hosts Redis. Apply the Phase 10 migration with development administrator access before enabling the delivery runtime against hosted Supabase. Controlled Gmail acceptance requires the owner's exact approval. [Phase 10 status](phases/phase-10-progress.md)

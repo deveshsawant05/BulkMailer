@@ -12,6 +12,8 @@ import type { AttachmentStorage } from "./modules/data/attachment-storage.ts";
 import { dataRoutes } from "./modules/data/routes.ts";
 import type { GmailConfig, GoogleGmail } from "./modules/gmail/google.ts";
 import { gmailRoutes } from "./modules/gmail/routes.ts";
+import type { LiveApproval } from "./modules/delivery/live-approval.ts";
+import { mountDeliveryExecution } from "./modules/delivery/runtime.ts";
 import { health } from "./modules/health/health.ts";
 
 export function createApp({
@@ -22,6 +24,8 @@ export function createApp({
   database,
   imageStorage,
   attachmentStorage,
+  deliverySecret,
+  deliveryLive,
 }: {
   verifyUser: VerifyUser;
   logger?: Logger;
@@ -30,6 +34,8 @@ export function createApp({
   database?: Database;
   imageStorage?: ImageStorage;
   attachmentStorage?: AttachmentStorage;
+  deliverySecret?: string;
+  deliveryLive?: LiveApproval;
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -41,8 +47,28 @@ export function createApp({
   app.get("/health", health);
   app.get("/api/v1/me", me(verifyUser));
   if (gmailWriter) app.use("/api/v1/gmail", gmailRoutes(gmailWriter, verifyUser, gmailProvider));
+  if (database && gmailWriter && deliverySecret) {
+    mountDeliveryExecution(app, {
+      database,
+      writer: gmailWriter,
+      secret: deliverySecret,
+      live: deliveryLive,
+      storage: attachmentStorage,
+      logger,
+    });
+  }
   if (database)
-    app.use("/api/v1", dataRoutes(database, verifyUser, imageStorage, attachmentStorage));
+    app.use(
+      "/api/v1",
+      dataRoutes(
+        database,
+        verifyUser,
+        imageStorage,
+        attachmentStorage,
+        Boolean(deliverySecret),
+        deliveryLive,
+      ),
+    );
 
   app.use(notFound);
   app.use(handleErrors(logger));

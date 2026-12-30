@@ -17,6 +17,8 @@ import { contactRoutes } from "./contact-routes.ts";
 import { campaignRecipientRoutes, legacyEmails } from "./campaign-recipients.ts";
 import { templateRoutes } from "./template-routes.ts";
 import { campaignAttachmentRoutes } from "./campaign-attachments.ts";
+import type { LiveApproval } from "../delivery/live-approval.ts";
+import { campaignDeliveryRoutes } from "../delivery/runtime.ts";
 import type { AttachmentStorage } from "./attachment-storage.ts";
 
 const text = z.string().max(1024 * 1024);
@@ -70,6 +72,8 @@ export function dataRoutes(
   verifyUser: VerifyUser,
   imageStorage?: ImageStorage,
   attachmentStorage?: AttachmentStorage,
+  deliveryEnabled = false,
+  deliveryLive?: LiveApproval,
 ) {
   const router = Router();
   const route: OwnerRoute = (operation) => async (request, response) => {
@@ -79,10 +83,11 @@ export function dataRoutes(
     response.json({ data });
   };
 
+  if (deliveryEnabled) campaignDeliveryRoutes(router, route, deliveryLive);
   templateRoutes(router, route, parsePayload, imageStorage?.origin);
   contactRoutes(router, route, parsePayload);
   suppressionRoutes(router, route);
-  campaignRecipientRoutes(router, route, parsePayload);
+  campaignRecipientRoutes(router, route, parsePayload, deliveryEnabled, deliveryLive);
   campaignAttachmentRoutes(router, route, database, verifyUser, attachmentStorage);
 
   let activeUploads = 0;

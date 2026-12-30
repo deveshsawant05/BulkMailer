@@ -39,3 +39,5 @@ The owner deferred the comprehensive authenticated redesign until major product 
 | Final retention and cleanup verification | Phase 15 |
 
 Future placements require separate feature approval. The [Phase 4 completion report](phases/phase-4-completion.md) records the hosted database cutover and the accepted persistence boundary.
+
+Phase 10 development delivery uses EC2 Redis through a private SSM tunnel. Hosted Supabase and controlled live Gmail acceptance remain open. Only Redis hosting moved forward from Phase 12. Production application deployment and release automation remain Phase 12 work. [EC2 Redis](DELIVERY_REDIS.md) · [Phase 10 status](phases/phase-10-progress.md)

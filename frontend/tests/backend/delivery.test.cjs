@@ -1,0 +1,464 @@
+const assert = require("node:assert/strict");
+const { readFileSync, readdirSync } = require("node:fs");
+const { join } = require("node:path");
+const { createServer } = require("node:net");
+const { setTimeout: delay } = require("node:timers/promises");
+const { test } = require("node:test");
+const { Pool } = require("../../../backend/node_modules/pg");
+const { PGlite } = require("@electric-sql/pglite");
+const pino = require("../../../backend/node_modules/pino");
+const { createApp } = require("../../../backend/dist/app.js");
+const { openDelivery } = require("../../../backend/dist/modules/delivery/runtime.js");
+const {
+  deliveryConnection,
+  deliveryQueue,
+  deliveryWorker,
+} = require("../../../backend/dist/modules/delivery/queue.js");
+const { listen } = require("../../../backend/tests/fixtures/loopback.cjs");
+const { seal } = require("../../../backend/dist/modules/gmail/secrets.js");
+const { GMAIL_SCOPE } = require("../../../backend/dist/modules/gmail/google.js");
+const {
+  acceptanceSubject,
+  acceptanceHtml,
+} = require("../../../backend/dist/modules/delivery/live-approval.js");
+const { randomUUID } = require("node:crypto");
+
+test("synthetic campaign launch, owner progress, and durable submission protection", async (t) => {
+  const port = process.env.BULKMAILER_TEST_DELIVERY_POSTGRES_PORT;
+  const sql = port
+    ? new Pool({
+        host: "127.0.0.1",
+        port: Number(port),
+        user: "postgres",
+        password: "delivery-fixture",
+        database: "bulkmailer_delivery_fixture",
+      })
+    : new PGlite();
+  const execute = (statement) => (port ? sql.query(statement) : sql.exec(statement));
+  const logger = pino({ enabled: process.env.BULKMAILER_TEST_DIAGNOSTICS === "1" });
+  const [owner, other, mailbox, sender, otherSender, campaign, otherCampaign] = Array.from(
+    { length: 7 },
+    randomUUID,
+  );
+  const secret = randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
+  const files = join(__dirname, "../../../supabase/migrations");
+  await execute(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth;
+    create table auth.users (id uuid primary key, raw_user_meta_data jsonb, email text, email_confirmed_at timestamptz);
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+  `);
+  for (const name of readdirSync(files)
+    .filter((file) => file.endsWith(".sql"))
+    .sort())
+    await execute(readFileSync(join(files, name), "utf8"));
+  await sql.query(
+    "insert into auth.users(id, email, email_confirmed_at) values ($1,'verified@example.test',now()),($2,'other-owner@example.test',now())",
+    [owner, other],
+  );
+  await sql.query(
+    "insert into private.gmail_mailboxes(id,issuer,subject) values ($1,'https://accounts.google.com','shared')",
+    [mailbox],
+  );
+  await sql.query(
+    `insert into public.gmail_connections
+      (id,user_id,gmail_email,mailbox_id,authorization_status)
+      values ($1,$2,'sender@example.test',$3,'connected'),($4,$5,'sender@example.test',$3,'connected')`,
+    [sender, owner, mailbox, otherSender, other],
+  );
+  await sql.query(
+    `insert into public.campaigns
+      (id,user_id,gmail_connection_id,name,subject_template,body_template)
+      values ($1,$2,$3,'Synthetic','Subject {{email}}','<p>Body</p>'),
+        ($4,$5,$6,'Other','Subject','<p>Body</p>')`,
+    [campaign, owner, sender, otherCampaign, other, otherSender],
+  );
+  await sql.query(
+    `insert into public.campaign_recipients
+      (campaign_id,row_index,recipient_email,cc) values
+      ($1,0,'recipient@example.test',array['copy@example.test']),
+      ($1,1,'blocked@example.test','{}'),($1,2,'uncertain@example.test','{}'),
+      ($2,0,'other@example.test','{}')`,
+    [campaign, otherCampaign],
+  );
+
+  const live = {
+    approvalId: randomUUID(),
+    campaignId: randomUUID(),
+    senderId: sender,
+    from: "sender@example.test",
+    to: "controlled@example.test",
+    cc: [],
+    bcc: ["blind@example.test"],
+    config: { clientId: "fixture-client", key: Buffer.alloc(32, 7) },
+    google: {
+      async refresh(token) {
+        assert.equal(token, "fixture-refresh");
+        return { status: "authorized", accessToken: "fixture-access" };
+      },
+    },
+  };
+  await sql.query(
+    `insert into private.gmail_credentials
+    (connection_id, encrypted_refresh_token, scope, oauth_client_id) values ($1,$2,$3,$4)`,
+    [
+      sender,
+      seal("fixture-refresh", live.config.key, "refresh:" + owner + ":" + live.config.clientId),
+      GMAIL_SCOPE,
+      live.config.clientId,
+    ],
+  );
+  await sql.query(
+    `insert into public.campaigns (id,user_id,gmail_connection_id,name,subject_template,body_template)
+    values ($1,$2,$3,'Controlled acceptance fixture',$4,$5)`,
+    [live.campaignId, owner, sender, acceptanceSubject, acceptanceHtml],
+  );
+  await sql.query(
+    `insert into public.campaign_recipients (campaign_id,row_index,recipient_email,bcc)
+    values ($1,0,$2,$3)`,
+    [live.campaignId, live.to, live.bcc],
+  );
+  const fetchOriginal = globalThis.fetch;
+  let providerRequests = 0;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (!String(url).startsWith("https://gmail.googleapis.com/")) return fetchOriginal(url, init);
+    providerRequests++;
+    assert.equal(init.headers.Authorization, "Bearer fixture-access");
+    assert.equal(init.redirect, "error");
+    assert.match(init.body.toString("ascii"), /To: controlled@example.test/);
+    assert.match(init.body.toString("ascii"), /Bcc: blind@example.test/);
+    return Response.json({ id: "synthetic-live-acceptance" });
+  });
+  let next = Promise.resolve();
+  function connection(role) {
+    return {
+      async connect() {
+        if (port) {
+          const client = await sql.connect();
+          await client.query("set role " + role);
+          return { query: client.query.bind(client), release: () => client.release(true) };
+        }
+        const turn = next;
+        let unlock;
+        next = new Promise((resolve) => {
+          unlock = resolve;
+        });
+        await turn;
+        await sql.exec("set role " + role);
+        return {
+          query: sql.query.bind(sql),
+          release() {
+            sql.exec("reset role").finally(unlock);
+          },
+        };
+      },
+    };
+  }
+  const writer = connection("bulkmailer_gmail_writer");
+  const app = createApp({
+    database: connection("bulkmailer_app"),
+    gmailWriter: writer,
+    deliverySecret: secret,
+    deliveryLive: live,
+    logger,
+    verifyUser: async (token) => {
+      const userId = token.split(".")[1];
+      return [owner, other].includes(userId)
+        ? { status: "verified", userId }
+        : { status: "invalid" };
+    },
+  });
+  const origin = await listen(t, app);
+  let publisher;
+  let worker;
+  let queue;
+  t.after(async () => {
+    await worker?.close();
+    await publisher?.close();
+    if (queue) {
+      await queue.waitUntilReady();
+      await queue.obliterate();
+      await queue.close();
+    }
+    await next;
+    await (port ? sql.end() : sql.close());
+  });
+  async function request(path, userId, body) {
+    return fetch(origin + "/api/v1/" + path, {
+      method: body ? "POST" : "GET",
+      headers: {
+        authorization: "Bearer fixture." + userId + ".signature",
+        "content-type": "application/json",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+  async function confirmation(id, userId, senderId) {
+    const result = await request("campaigns/" + id + "/validation", userId);
+    assert.equal(result.status, 200);
+    const { data } = await result.json();
+    assert.equal(data.errorCount, 0, JSON.stringify(data.issues));
+    return {
+      evidence: data.evidence,
+      sender: senderId,
+      messages: data.counts.messages,
+      addresses: data.counts.envelope,
+      acknowledged: true,
+      mode: "synthetic",
+    };
+  }
+  const livePath = "campaigns/" + live.campaignId;
+  const liveInput = await confirmation(live.campaignId, owner, sender);
+  assert.equal((await request(livePath + "/launch", owner, liveInput)).status, 409);
+  assert.equal(
+    (await request(livePath + "/launch", owner, { ...liveInput, mode: "controlled" })).status,
+    200,
+  );
+  await next;
+  const {
+    rows: [liveMessage],
+  } = await sql.query(
+    `select m.id from private.delivery_messages m
+    join private.delivery_executions x on x.id=m.execution_id where x.campaign_id=$1`,
+    [live.campaignId],
+  );
+  for (let duplicate = 0; duplicate < 2; duplicate++) {
+    const response = await fetch(origin + "/api/v1/internal/delivery/" + liveMessage.id, {
+      method: "POST",
+      headers: { authorization: "Bearer " + secret, "x-delivery-environment": "development" },
+    });
+    assert.equal(response.status, 204);
+  }
+  assert.equal(providerRequests, 1);
+  const { data: liveProgress } = await (await request(livePath + "/delivery", owner)).json();
+  assert.equal(liveProgress.mode, "controlled");
+  assert.equal(liveProgress.counts.accepted, 1);
+  await next;
+  assert.equal(
+    Number(
+      (
+        await sql.query(
+          "select count(*) from private.delivery_attempts where live_approval_id=$1",
+          [live.approvalId],
+        )
+      ).rows[0].count,
+    ),
+    1,
+  );
+  await sql.query("select private.delivery_publication_batch()");
+  const path = "campaigns/" + campaign;
+  const {
+    rows: [sample],
+  } = await sql.query(
+    "select id from public.campaign_recipients where campaign_id=$1 order by row_index",
+    [campaign],
+  );
+  const { data: testPreview } = await (
+    await request(path + "/test-delivery?recipient=" + sample.id, owner)
+  ).json();
+  assert.equal(testPreview.destination, "verified@example.test");
+  const testInput = {
+    recipient: sample.id,
+    evidence: testPreview.evidence,
+    destination: testPreview.destination,
+    attachments: false,
+    confirmed: true,
+  };
+  assert.equal(
+    (
+      await request(path + "/test-delivery", owner, {
+        ...testInput,
+        destination: "tampered@example.test",
+      })
+    ).status,
+    409,
+  );
+  const queuedTest = await request(path + "/test-delivery", owner, testInput);
+  assert.equal(queuedTest.status, 200);
+  const { data: queued } = await queuedTest.json();
+  await next;
+  const {
+    rows: [testMessage],
+  } = await sql.query(
+    `
+    select m.id, e.address, e.kind from private.delivery_messages m
+    join private.delivery_envelopes e on e.message_id=m.id where m.execution_id=$1`,
+    [queued.id],
+  );
+  assert.equal(testMessage.address, "verified@example.test");
+  assert.equal(testMessage.kind, "to");
+  const testCompleted = await fetch(origin + "/api/v1/internal/delivery/" + testMessage.id, {
+    method: "POST",
+    headers: { authorization: "Bearer " + secret, "x-delivery-environment": "development" },
+  });
+  assert.equal(testCompleted.status, 204);
+  assert.equal((await request(path + "/delivery", owner)).status, 404);
+  await next;
+  await sql.query("select private.delivery_publication_batch()");
+  const input = await confirmation(campaign, owner, sender);
+  assert.equal((await request(path + "/launch", owner, { ...input, addresses: 2 })).status, 409);
+  assert.equal((await request(path + "/launch", owner, input)).status, 200);
+  assert.equal((await request(path + "/launch", owner, input)).status, 409);
+  const otherInput = await confirmation(otherCampaign, other, otherSender);
+  assert.equal(
+    (await request("campaigns/" + otherCampaign + "/launch", other, otherInput)).status,
+    409,
+  );
+  assert.equal((await request(path + "/delivery", other)).status, 404);
+
+  await next;
+  await assert.rejects(
+    sql.query("update public.campaigns set name='Changed' where id=$1", [campaign]),
+    { code: "55000" },
+  );
+  await assert.rejects(
+    sql.query("update public.campaign_recipients set cc='{}' where campaign_id=$1", [campaign]),
+    { code: "55000" },
+  );
+  const {
+    rows: [accepted, blocked, uncertain],
+  } = await sql.query(
+    `
+    select m.id from private.delivery_messages m join public.campaign_recipients r on r.id=m.recipient_id
+    join private.delivery_executions x on x.id=m.execution_id
+    where r.campaign_id=$1 and x.purpose='campaign' order by r.row_index`,
+    [campaign],
+  );
+  const internal = (id, token, environment = "development") =>
+    fetch(origin + "/api/v1/internal/delivery/" + id, {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "x-delivery-environment": environment },
+    });
+  assert.equal((await internal(accepted.id, "invalid")).status, 401);
+  assert.equal((await internal(accepted.id, secret, "production")).status, 403);
+  await sql.query(
+    "insert into public.recipient_suppressions(user_id,email,reason) values ($1,'blocked@example.test','manual')",
+    [owner],
+  );
+
+  // An expired pre-submission claim may be re-published. The other message must stay uncertain.
+  await sql.query("select * from private.delivery_claim($1)", [accepted.id]);
+  await sql.query(
+    "update private.delivery_messages set deadline=now()-interval '1 second' where id=$1",
+    [accepted.id],
+  );
+
+  // Simulate a lost database outcome after durable authorization.
+  const claims = await Promise.all(
+    Array.from({ length: 2 }, () =>
+      sql.query("select * from private.delivery_claim($1)", [uncertain.id]),
+    ),
+  );
+  const reservations = claims.flatMap(({ rows }) => rows);
+  assert.equal(reservations.length, 1);
+  const [claim] = reservations;
+  const authorizations = await Promise.all(
+    Array.from({ length: 2 }, () =>
+      sql.query("select private.delivery_authorize($1,$2) as ok", [uncertain.id, claim.claim]),
+    ),
+  );
+  assert.deepEqual(authorizations.map(({ rows }) => rows[0].ok).sort(), [false, true]);
+  await sql.query(
+    "update private.delivery_messages set deadline=now()-interval '1 second' where id=$1",
+    [uncertain.id],
+  );
+  if (process.env.BULKMAILER_TEST_EC2_REDIS === "1") {
+    const env = {
+      ...process.env,
+      BULKMAILER_DELIVERY_MODE: "synthetic",
+      BULKMAILER_DELIVERY_INTERNAL_SECRET: secret,
+      BULKMAILER_DELIVERY_NAMESPACE: "bulkmailer-dev-test-" + randomUUID().slice(0, 8),
+    };
+    // Occupy an isolated loopback port with a listener that refuses Redis traffic.
+    const refused = createServer((socket) => socket.destroy());
+    await new Promise((resolve) => refused.listen(0, "127.0.0.1", resolve));
+    const unavailable = openDelivery(
+      { ...env, BULKMAILER_REDIS_TUNNEL_PORT: refused.address().port },
+      writer,
+      logger,
+    );
+    try {
+      await delay(2600);
+      const { data } = await (await request(path + "/delivery", owner)).json();
+      assert.equal(data.counts.pending, 2);
+      assert.equal(data.counts.uncertain, 1);
+    } finally {
+      await unavailable.close();
+      refused.close();
+    }
+    await next;
+    await sql.query(
+      "update private.delivery_messages set publication_due=now() where state='pending'",
+    );
+    const settings = deliveryConnection(env);
+    queue = deliveryQueue(settings);
+    queue.on("error", () => {});
+    await queue.pause();
+    publisher = openDelivery(env, writer, logger);
+    let lost;
+    for (let attempt = 0; attempt < 15 && !lost; attempt++) {
+      await delay(500);
+      lost = await queue.getJob(accepted.id);
+    }
+    assert.ok(lost);
+    await lost.remove();
+    await publisher.close();
+    publisher = undefined;
+    // Bring the publisher deadline forward to exercise the same recovery scan without sleeping 30 seconds.
+    await next;
+    await sql.query("update private.delivery_messages set publication_due=now() where id=$1", [
+      accepted.id,
+    ]);
+    worker = deliveryWorker(settings, origin, secret);
+    worker.on("error", () => {});
+    await queue.resume();
+    publisher = openDelivery(env, writer, logger);
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const { data } = await (await request(path + "/delivery", owner)).json();
+      if (data?.counts.accepted === 1 && data.counts.blocked === 1) break;
+      await delay(500);
+    }
+  } else {
+    assert.deepEqual(
+      (await sql.query("select * from private.delivery_publication_batch()")).rows
+        .map((row) => row.message_id)
+        .sort(),
+      [accepted.id, blocked.id].sort(),
+    );
+    assert.equal((await internal(blocked.id, secret)).status, 204);
+    const duplicates = await Promise.all([
+      internal(accepted.id, secret),
+      internal(accepted.id, secret),
+    ]);
+    assert.deepEqual(
+      duplicates.map((response) => response.status),
+      [204, 204],
+    );
+  }
+  assert.equal((await internal(uncertain.id, secret)).status, 204);
+  const { data } = await (await request(path + "/delivery", owner)).json();
+  assert.deepEqual(data.counts, { accepted: 1, uncertain: 1, blocked: 1 });
+  await next;
+  assert.equal(
+    Number(
+      (
+        await sql.query(
+          "select count(*) from private.delivery_attempts where live_approval_id is null and message_id <> (select id from private.delivery_messages where execution_id=$1)",
+          [queued.id],
+        )
+      ).rows[0].count,
+    ),
+    2,
+  );
+  assert.deepEqual(
+    (
+      await sql.query(
+        "select outcome from private.delivery_attempts where live_approval_id is null and message_id<>$1 order by outcome",
+        [testMessage.id],
+      )
+    ).rows,
+    [{ outcome: "accepted" }, { outcome: "uncertain" }],
+  );
+});

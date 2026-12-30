@@ -1212,6 +1212,104 @@ paths:
                     required: [status]
                     properties:
                       status: { enum: [disconnected, unavailable] }
+  /api/v1/campaigns/{id}/launch:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      summary: Confirm and atomically launch a development campaign
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [evidence, sender, messages, addresses, acknowledged, mode]
+              properties:
+                evidence: { type: string, pattern: "^[a-f0-9]{64}$" }
+                sender: { type: string, format: uuid }
+                messages: { type: integer, minimum: 1 }
+                addresses: { type: integer, minimum: 1 }
+                acknowledged: { const: true }
+                mode: { enum: [synthetic, controlled] }
+      responses:
+        "200": { description: "Durably queued campaign ID and execution mode in data." }
+        "409":
+          {
+            description: "Review changed, the campaign was launched, or the mailbox is unavailable.",
+          }
+  /api/v1/campaigns/{id}/test-delivery:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      summary: Preview an isolated simulated test for an owned campaign recipient
+      security: [{ SupabaseBearer: [] }]
+      parameters:
+        - in: query
+          name: recipient
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          {
+            description: "Verified destination, sender, recipient, review evidence, applicable files and the latest test progress in data.",
+          }
+    post:
+      summary: Queue a simulated test to the account's verified address
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [recipient, destination, evidence, attachments, confirmed]
+              properties:
+                recipient: { type: string, format: uuid }
+                destination: { type: string, format: email }
+                evidence: { type: string, pattern: "^[a-f0-9]{64}$" }
+                attachments: { type: boolean }
+                confirmed: { const: true }
+      responses:
+        "200": { description: "Queued test execution ID in data." }
+        "409": { description: "Test preview changed or mailbox execution is unavailable." }
+  /api/v1/campaigns/{id}/delivery:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      summary: Get owner-scoped development delivery progress and recipient outcomes
+      security: [{ SupabaseBearer: [] }]
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 320 }
+        - in: query
+          name: after
+          schema: { type: integer, minimum: -1, maximum: 10000, default: -1 }
+      responses:
+        "200":
+          {
+            description: "Execution mode, state, counts and up to 50 matching primary recipients ordered by row position in data.",
+          }
+        "404": { description: "No owned delivery execution." }
+  /api/v1/internal/delivery/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      summary: Process an eligible message through the development worker boundary
+      security: [{ DeliveryBearer: [] }]
+      parameters:
+        - in: header
+          name: X-Delivery-Environment
+          required: true
+          schema: { const: development }
+      responses:
+        "204":
+          { description: "Processing operation completed or the identifier has no claimable work." }
+        "401": { description: "Invalid internal service credential." }
+        "403": { description: "Environment mismatch." }
+        "503":
+          {
+            description: "Processing is temporarily unavailable. The durable record controls recovery.",
+          }
 components:
   parameters:
     Id:
@@ -1298,6 +1396,10 @@ components:
                 }
               recipients: { type: array, maxItems: 10000, items: { type: string, maxLength: 320 } }
   securitySchemes:
+    DeliveryBearer:
+      type: http
+      scheme: bearer
+      description: Separate development delivery worker service credential.
     SupabaseBearer:
       type: http
       scheme: bearer

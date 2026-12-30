@@ -89,3 +89,14 @@ The signed-in workspace browser suite covers CSV review, exclusions, autosave, k
 ## Phase 9 preparation
 
 Workspace Chromium runs use signed-in synthetic provider fixtures. The migrated recipient suite runs actual Express routes and SQL under the restricted role. It checks stale settings and review revisions, independent snapshots, sender and suppression isolation, template replacement, additional-address validation and a 5,000-row workload. Use the opt-in PostgreSQL loopback fixture for the real concurrency probes. Hosted Phase 9 acceptance passed with authorized synthetic accounts, verified TLS and both restricted runtime logins. Migration history was checked separately through a read-only dashboard query. The focused payload checks verified the API byte boundary and browser error recovery. Target the official workspace spec explicitly to exclude the owner capture test. [Phase 9 verification](phases/phase-9-progress.md)
+
+## Phase 10 delivery
+
+The default cross-service test exercises delivery through synthetic provider fixtures and a disposable database without Redis. To run actual EC2 Redis integration, open the SSM tunnel, build the backend and run the following in `frontend/`.
+
+```powershell
+$env:BULKMAILER_TEST_EC2_REDIS='1'
+node --env-file=../backend/.env.delivery-worker.local --test tests/backend/delivery.test.cjs
+```
+
+Use `BULKMAILER_TEST_DELIVERY_POSTGRES_PORT` only for a fresh disposable PostgreSQL cluster with the test fixture database and synthetic login. The test creates schemas and roles. The Redis test uses a randomized development queue and cleans up that queue only. `backend/tests/delivery-redis.probe.mjs` provides a standalone EC2 Redis worker HTTP-contract probe. [EC2 setup](DELIVERY_REDIS.md)

@@ -21,6 +21,10 @@ const apiErrors = {
     message: "Campaign settings changed in another tab. Reload before saving.",
   },
   REVIEW_STALE: { status: 409, message: "Campaign data changed. Validate the draft again." },
+  DELIVERY_CONFLICT: {
+    status: 409,
+    message: "The sender is unavailable or already running a campaign.",
+  },
   INVALID_RECIPIENT: {
     status: 400,
     message: "Correct or exclude invalid recipient email addresses.",

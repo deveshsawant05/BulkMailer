@@ -21,6 +21,7 @@ import {
   summarizeRecipientAttachments,
 } from "./attachment-mapping.ts";
 import type { OwnerRoute } from "./routes.ts";
+import { acceptanceSubject, type LiveApproval } from "../delivery/live-approval.ts";
 
 const uuid = z.uuid();
 const input = z.strictObject({
@@ -51,10 +52,11 @@ const snapshot = z.object({
   variable_definitions: z.array(definition),
   recipient_mappings: z.record(z.string(), z.string()),
   recipient_revision: z.number(),
+  settings_revision: z.number(),
   status: z.string(),
 });
 
-function isActiveCommonFile(file: { common: boolean; state: string }, status: string) {
+export function isActiveCommonFile(file: { common: boolean; state: string }, status: string) {
   // Draft files retain deletion metadata for cleanup and existing personalized mappings.
   return file.common && !(status === "DRAFT" && ["deleting", "expired"].includes(file.state));
 }
@@ -101,24 +103,25 @@ export function messageAddresses(email: string, cc: string, bcc: string) {
 }
 
 const workbookColumns = `id, recipient_email as email, included, personalized_replacements,
-  variables || jsonb_strip_nulls(jsonb_build_object(
+  (variables - 'cc' - 'bcc') || jsonb_strip_nulls(jsonb_build_object(
     'cc', nullif(array_to_string(cc, '; '), ''),
     'bcc', nullif(array_to_string(bcc, '; '), ''))) as values`;
 
-async function loadCampaign(query: Query, owner: string, id: string, lock = false) {
+export async function loadCampaign(query: Query, owner: string, id: string, lock = false) {
   const result = await query(
-    `select name,source_template_name,gmail_connection_id,sender_display_name,common_replacements,subject_template,body_template,variable_definitions,recipient_mappings,recipient_revision,status
+    `select name,source_template_name,gmail_connection_id,sender_display_name,common_replacements,subject_template,body_template,variable_definitions,recipient_mappings,recipient_revision,settings_revision,status
     from public.campaigns where user_id=$1 and id=$2 ${lock ? "for update" : "for share"}`,
     [owner, id],
   );
   return snapshot.parse(requireRow(result.rows));
 }
 
-async function loadRows(query: Query, id: string) {
+export async function loadRows(query: Query, id: string, recipient?: string) {
   const { rows } = await query(
     `select ${workbookColumns}
-     from public.campaign_recipients where campaign_id=$1 order by row_index limit 10001`,
-    [id],
+     from public.campaign_recipients where campaign_id=$1 and ($2::uuid is null or id=$2)
+     order by row_index limit 10001`,
+    [id, recipient ?? null],
   );
   return z.array(storedRow).parse(rows);
 }
@@ -194,7 +197,7 @@ const senderSchema = z.object({
   status: z.string(),
 });
 
-async function campaignSender(
+export async function campaignSender(
   query: Query,
   owner: string,
   id: string | null,
@@ -212,7 +215,7 @@ async function campaignSender(
   return { ...sender, displayName: displayName ?? sender.displayName };
 }
 
-function envelope(row: z.infer<typeof storedRow>) {
+export function envelope(row: z.infer<typeof storedRow>) {
   return {
     to: row.email.trim().toLowerCase(),
     ...messageAddresses(row.email, row.values.cc ?? "", row.values.bcc ?? ""),
@@ -258,7 +261,7 @@ function recipientSuppression(addresses: ReturnType<typeof envelope>, blocked: S
   );
 }
 
-async function reviewCampaign(query: Query, owner: string, id: string) {
+export async function reviewCampaign(query: Query, owner: string, id: string) {
   const campaign = await loadCampaign(query, owner, id);
   const rows = await loadRows(query, id);
   const sender = await campaignSender(
@@ -373,6 +376,7 @@ async function reviewCampaign(query: Query, owner: string, id: string) {
     evidence,
     campaign: { name: campaign.name, template: campaign.source_template_name },
     sender,
+    senderId: campaign.gmail_connection_id,
     counts,
     errorCount,
     issues,
@@ -385,12 +389,23 @@ export function campaignRecipientRoutes(
   router: Router,
   route: OwnerRoute,
   parsePayload: RequestHandler,
+  deliveryEnabled = false,
+  live?: LiveApproval,
 ) {
   router.get(
     "/campaigns/:id/validation",
-    route((query, owner, request) =>
-      reviewCampaign(query, owner, checked(uuid, request.params.id)),
-    ),
+    route(async (query, owner, request) => {
+      const id = checked(uuid, request.params.id);
+      const approval =
+        deliveryEnabled && live?.campaignId === id
+          ? { to: live.to, cc: live.cc, bcc: live.bcc, subject: acceptanceSubject }
+          : undefined;
+      return {
+        ...(await reviewCampaign(query, owner, id)),
+        deliveryMode: !deliveryEnabled ? "disabled" : approval ? "controlled" : "synthetic",
+        approval,
+      };
+    }),
   );
 
   router.post(

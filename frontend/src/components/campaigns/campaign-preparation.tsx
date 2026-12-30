@@ -14,6 +14,8 @@ import { CampaignWorkbook, type WorkbookSave } from "@/components/recipients/cam
 import type { Catalog, CampaignReview, Workbook } from "@/lib/recipients/model";
 import type { AttachmentOverview } from "@/lib/recipients/attachments";
 
+import { CampaignLaunch, CampaignTest } from "./campaign-delivery";
+
 const steps = ["Details", "Recipients", "Attachments", "Sender", "Preview", "Review"];
 
 type Campaign = {
@@ -356,38 +358,62 @@ export function CampaignPreparation({
                   {review.warnings.join(" ")} I have reviewed this warning.
                 </label>
               )}
-              {step === 5 && (
-                <button
-                  type="button"
-                  disabled={
-                    pending ||
-                    reviewing ||
-                    review.errorCount > 0 ||
-                    (review.warnings.length > 0 && !acknowledged)
-                  }
-                  onClick={async () => {
-                    setReviewing(true);
-                    try {
-                      if (dirty && !(await save())) return;
-                      const result = await finishPreparation(
-                        campaign.id,
-                        review.evidence,
-                        acknowledged,
-                      );
-                      if (result.error) {
-                        invalidateReview();
-                        setError(result.error);
-                      } else router.push("/campaigns");
-                    } catch {
-                      setError("Could not finish preparation.");
-                    } finally {
-                      setReviewing(false);
+              {review.deliveryMode === "synthetic" && workbook?.rows.length ? (
+                <CampaignTest
+                  id={campaign.id}
+                  rows={workbook.rows}
+                  disabled={pending || reviewing || dirty || recipientDirty}
+                />
+              ) : null}
+              {step === 5 &&
+                (review.deliveryMode === "synthetic" || review.deliveryMode === "controlled") && (
+                  <CampaignLaunch
+                    id={campaign.id}
+                    review={review}
+                    disabled={
+                      pending ||
+                      reviewing ||
+                      dirty ||
+                      recipientDirty ||
+                      review.errorCount > 0 ||
+                      (review.warnings.length > 0 && !acknowledged)
                     }
-                  }}
-                >
-                  Finish and return to campaigns
-                </button>
-              )}
+                  />
+                )}
+              {step === 5 &&
+                review.deliveryMode !== "synthetic" &&
+                review.deliveryMode !== "controlled" && (
+                  <button
+                    type="button"
+                    disabled={
+                      pending ||
+                      reviewing ||
+                      review.errorCount > 0 ||
+                      (review.warnings.length > 0 && !acknowledged)
+                    }
+                    onClick={async () => {
+                      setReviewing(true);
+                      try {
+                        if (dirty && !(await save())) return;
+                        const result = await finishPreparation(
+                          campaign.id,
+                          review.evidence,
+                          acknowledged,
+                        );
+                        if (result.error) {
+                          invalidateReview();
+                          setError(result.error);
+                        } else router.push("/campaigns");
+                      } catch {
+                        setError("Could not finish preparation.");
+                      } finally {
+                        setReviewing(false);
+                      }
+                    }}
+                  >
+                    Finish and return to campaigns
+                  </button>
+                )}
             </>
           )}
         </section>

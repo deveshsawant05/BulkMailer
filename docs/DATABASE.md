@@ -41,3 +41,7 @@ Migration `20261229000600` adds explicit JSON editor content and a revision for 
 Image metadata and references use RLS and explicit grants. Asset reservations precede S3 writes. Reference changes update the last-unreferenced timestamp, and cleanup claims eligible rows before deleting objects. The maintenance functions have no execute grants for browser roles or the normal Express runtime. [Storage guide](ARCHITECTURE.md#object-storage)
 
 The upload reservation holds a transaction-scoped lock keyed by account while measuring and inserting image bytes. Pending and deleting rows remain included in the 50 MiB allowance until retryable cleanup finishes. Reference insertion and cleanup claims serialize on the asset row. A claimed asset cannot gain a new reference. The disposable PostgreSQL 17 acceptance test covers both lock orders and failure recovery. [Phase 6 results](phases/phase-6-completion.md#managed-images)
+
+## Phase 10 delivery migration
+
+Migration `20261229001000` adds four private delivery tables and a private usage view. A partial unique index protects the shared mailbox across accounts. Each intended message gets at most one submission authorization. Usage distinguishes message and envelope-address counts, test sends, sender verifications and synthetic activity. Runtime roles have scoped routine privileges and browser roles have no direct access. [Phase 10 evidence](phases/phase-10-progress.md)

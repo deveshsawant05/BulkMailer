@@ -48,3 +48,7 @@ Use Node.js 24.15.0 and its bundled npm to reproduce CI for both packages. Each 
 - `supabase/migrations/` holds the schema and permissions for a fresh application database. [Database requirements](docs/DATABASE.md)
 - `docs/` holds [architecture](docs/ARCHITECTURE.md), [status](docs/PROJECT_STATUS.md), [roadmap](docs/ROADMAP.md), [conventions](docs/CONVENTIONS.md), [UI standards](docs/UI_UX.md), [technical debt](docs/TECHNICAL_DEBT.md), [security](docs/SECURITY.md), and [CI](docs/CI.md) guidance.
 - [AGENTS.md](AGENTS.md) and the [handoff](docs/HANDOFF.md) guide coding sessions. The [product requirements](docs/PRODUCT_REQUIREMENTS.md) track scope and open decisions.
+
+### Campaign delivery development
+
+Phase 10 runs Redis on the existing AWS EC2 instance. Use the Windows SSM tunnel and the separate local BullMQ worker. See [EC2 Redis setup](docs/DELIVERY_REDIS.md) and [Phase 10 verification](docs/phases/phase-10-progress.md).

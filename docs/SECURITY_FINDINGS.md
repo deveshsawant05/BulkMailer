@@ -50,3 +50,7 @@ The explicitly approved owner account completed hosted email-link verification, 
 ## Phase 9 preparation
 
 Express applies verified identity and RLS to preparation settings, suppression, snapshots and validation. Review checks all included To, CC and BCC addresses against the same owner's suppression records. Recipient preview uses the existing iframe sandbox and external-resource policy. BCC is visible to the authenticated owner in the workbook and preview. Future delivery must omit BCC from delivered headers, check live suppressions and enforce provider authorization and final message size. The app role has no Gmail credential access. Hosted migration history, restricted runtime isolation, direct Gmail credential denial and anonymous and authenticated PostgREST denial passed. Phase 9 development acceptance is complete. [Hosted results](phases/phase-9-progress.md#hosted-development-acceptance)
+
+## Phase 10 delivery
+
+The worker uses a dedicated service credential and development marker. PostgreSQL owns submission authorization. An ambiguous provider result stays uncertain, and the runtime never automatically resubmits it. The live gate binds one durable allowance to the approved campaign, sender, exact destinations and fixed synthetic content without attachments. Hosted PostgREST denial, actual Gmail acceptance and recipient-visible BCC privacy remain open. [Phase 10 evidence](phases/phase-10-progress.md)

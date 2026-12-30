@@ -9,6 +9,9 @@ import { openPersistence } from "./modules/data/pools.ts";
 
 import { googleGmail, readGmailConfig } from "./modules/gmail/google.ts";
 
+import { readLiveApproval } from "./modules/delivery/live-approval.ts";
+import { openDelivery } from "./modules/delivery/runtime.ts";
+
 const logger = createLogger();
 
 function start() {
@@ -27,7 +30,10 @@ function start() {
   const gmailProvider = gmailConfig
     ? { config: gmailConfig, google: googleGmail(gmailConfig) }
     : undefined;
+  const delivery = persistence && openDelivery(process.env, persistence.gmailWriter, logger);
   const app = createApp({
+    deliveryLive: delivery ? readLiveApproval(process.env, gmailProvider) : undefined,
+    deliverySecret: delivery?.secret,
     verifyUser: createUserVerifier(config),
     logger,
     gmailProvider,
@@ -59,6 +65,7 @@ function start() {
       clearTimeout(deadline);
       if (error) process.exitCode = 1;
       try {
+        await delivery?.close();
         await persistence?.close();
       } catch {
         logger.error({ event: "database_pool_close_error" });
