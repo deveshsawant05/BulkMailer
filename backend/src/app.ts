@@ -2,7 +2,7 @@ import express from "express";
 import helmet from "helmet";
 import type { Logger } from "pino";
 import { createLogger } from "./lib/logger.ts";
-import { handleErrors, notFound } from "./middleware/errors.ts";
+import { ApiError, handleErrors, notFound } from "./middleware/errors.ts";
 import { requestContext } from "./middleware/request-context.ts";
 import { me } from "./modules/auth/me.ts";
 import type { VerifyUser } from "./modules/auth/verify-user.ts";
@@ -13,7 +13,7 @@ import { dataRoutes } from "./modules/data/routes.ts";
 import type { GmailConfig, GoogleGmail } from "./modules/gmail/google.ts";
 import { gmailRoutes } from "./modules/gmail/routes.ts";
 import type { LiveApproval } from "./modules/delivery/live-approval.ts";
-import { mountDeliveryExecution } from "./modules/delivery/runtime.ts";
+import { mountDeliveryExecution, type DeliveryEnvironment } from "./modules/delivery/runtime.ts";
 import { health } from "./modules/health/health.ts";
 
 export function createApp({
@@ -25,8 +25,11 @@ export function createApp({
   imageStorage,
   attachmentStorage,
   deliverySecret,
+  deliveryEnvironment = "development",
   deliveryLive,
   deliverySyntheticRequest,
+  fileTransferOrigin,
+  restrictedOwnerId,
 }: {
   verifyUser: VerifyUser;
   logger?: Logger;
@@ -36,8 +39,11 @@ export function createApp({
   imageStorage?: ImageStorage;
   attachmentStorage?: AttachmentStorage;
   deliverySecret?: string;
+  deliveryEnvironment?: DeliveryEnvironment;
   deliveryLive?: LiveApproval;
   deliverySyntheticRequest?: typeof fetch;
+  fileTransferOrigin?: string;
+  restrictedOwnerId?: string;
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -45,15 +51,27 @@ export function createApp({
   app.disable("etag");
   app.use(requestContext(logger));
   app.use(helmet());
+  if (restrictedOwnerId) {
+    app.use("/api/v1", (request, _response, next) => {
+      const grant = request.get("X-File-Transfer");
+      if (grant && grant.split(".", 1)[0] !== restrictedOwnerId) throw new ApiError("FORBIDDEN");
+      next();
+    });
+  }
 
   app.get("/health", health);
   app.get("/api/v1/me", me(verifyUser));
-  if (gmailWriter) app.use("/api/v1/gmail", gmailRoutes(gmailWriter, verifyUser, gmailProvider));
+  if (gmailWriter)
+    app.use(
+      "/api/v1/gmail",
+      gmailRoutes(gmailWriter, verifyUser, gmailProvider, deliveryEnvironment === "development"),
+    );
   if (database && gmailWriter && deliverySecret) {
     mountDeliveryExecution(app, {
       database,
       writer: gmailWriter,
       secret: deliverySecret,
+      environment: deliveryEnvironment,
       live: deliveryLive,
       syntheticRequest: deliverySyntheticRequest,
       storage: attachmentStorage,
@@ -69,7 +87,9 @@ export function createApp({
         imageStorage,
         attachmentStorage,
         Boolean(deliverySecret),
-        deliveryLive,
+        deliveryEnvironment === "development" ? deliveryLive : undefined,
+        deliveryEnvironment,
+        fileTransferOrigin,
       ),
     );
 

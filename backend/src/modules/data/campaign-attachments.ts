@@ -15,6 +15,12 @@ import {
   resolveAttachmentNames,
   summarizeRecipientAttachments,
 } from "./attachment-mapping.ts";
+import {
+  checkTransferSize,
+  issueFileTransfer,
+  readFileTransfer,
+  registerTransferPreflight,
+} from "./file-transfer.ts";
 import type { AttachmentStorage } from "./attachment-storage.ts";
 import { requireRow } from "./contact-store.ts";
 import { asOwner, type Database, type Query } from "./database.ts";
@@ -87,8 +93,47 @@ export function campaignAttachmentRoutes(
   database: Database,
   verifyUser: VerifyUser,
   storage?: AttachmentStorage,
+  fileTransferOrigin?: string,
 ) {
   const path = "/campaigns/:id/attachments";
+  const content = path + "/:file/content";
+  const uploadGrant = z.strictObject({
+    size: z.number().int().min(1).max(maxAttachmentBytes),
+    metadata: attachmentMetadata,
+  });
+  const downloadGrant = z.strictObject({ preview: z.boolean() });
+  if (fileTransferOrigin) {
+    router.post(
+      path + "/grant",
+      parseJsonBody,
+      route(async (query, owner, request) => {
+        if (!storage) throw new ApiError("DEPENDENCY_UNAVAILABLE");
+        const id = checked(uuid, request.params.id);
+        await campaign(query, owner, id, true);
+        return issueFileTransfer(query, owner, "upload:" + id, checked(uploadGrant, request.body));
+      }),
+    );
+    router.post(
+      content + "/grant",
+      parseJsonBody,
+      route(async (query, owner, request) => {
+        if (!storage) throw new ApiError("DEPENDENCY_UNAVAILABLE");
+        const id = checked(uuid, request.params.id);
+        const file = checked(uuid, request.params.file);
+        await campaign(query, owner, id);
+        const [match] = await campaignFiles(query, id, file);
+        if (!match?.available) throw new ApiError("NOT_FOUND");
+        return issueFileTransfer(
+          query,
+          owner,
+          "download:" + id + ":" + file,
+          checked(downloadGrant, request.body),
+        );
+      }),
+    );
+  }
+  registerTransferPreflight(router, path, fileTransferOrigin, "POST");
+  registerTransferPreflight(router, content, fileTransferOrigin, "GET");
   let active = 0;
 
   router.get(
@@ -205,15 +250,26 @@ export function campaignAttachmentRoutes(
   );
 
   router.post(path, async (request, response) => {
-    const owner = await requireVerifiedUser(request, verifyUser);
     const id = checked(uuid, request.params.id);
+    const grant = await readFileTransfer(
+      database,
+      request,
+      response,
+      fileTransferOrigin,
+      "upload:" + id,
+    );
+    const owner = grant?.owner ?? (await requireVerifiedUser(request, verifyUser));
+    const direct = grant ? uploadGrant.parse(grant.payload) : undefined;
+    if (direct) checkTransferSize(request, direct.size, maxAttachmentBytes);
     if (!storage || active >= 3) throw new ApiError("DEPENDENCY_UNAVAILABLE");
     if (!request.is("application/octet-stream")) throw new ApiError("UNSUPPORTED_MEDIA_TYPE");
     let metadata: z.infer<typeof attachmentMetadata>;
     try {
-      metadata = attachmentMetadata.parse(
-        JSON.parse(decodeURIComponent(request.get("X-Attachment-Metadata") ?? "")),
-      );
+      metadata =
+        direct?.metadata ??
+        attachmentMetadata.parse(
+          JSON.parse(decodeURIComponent(request.get("X-Attachment-Metadata") ?? "")),
+        );
     } catch {
       throw new ApiError("VALIDATION_ERROR");
     }
@@ -228,6 +284,7 @@ export function campaignAttachmentRoutes(
       const file = randomUUID();
       const key = "attachments/" + randomUUID();
       await asOwner(database, owner, async (query) => {
+        await grant?.consume(query);
         await query("select pg_advisory_xact_lock(hashtextextended($1,8))", [owner]);
         await campaign(query, owner, id, true);
         const used = z.object({ bytes: z.number() }).parse(
@@ -302,15 +359,28 @@ export function campaignAttachmentRoutes(
     }),
   );
 
-  router.get(path + "/:file/content", async (request, response) => {
-    const owner = await requireVerifiedUser(request, verifyUser);
+  router.head(content, (_request, response) => {
+    response.set("Allow", "GET").status(405).end();
+  });
+  router.get(content, async (request, response) => {
     const id = checked(uuid, request.params.id);
     const file = checked(uuid, request.params.file);
+    const grant = await readFileTransfer(
+      database,
+      request,
+      response,
+      fileTransferOrigin,
+      "download:" + id + ":" + file,
+    );
+    const owner = grant?.owner ?? (await requireVerifiedUser(request, verifyUser));
+    if (grant && downloadGrant.parse(grant.payload).preview !== (request.query.preview === "1"))
+      throw new ApiError("UNAUTHENTICATED");
     if (!storage) throw new ApiError("DEPENDENCY_UNAVAILABLE");
     if (active >= 3) throw new ApiError("DEPENDENCY_UNAVAILABLE");
     active++;
     try {
       const metadata = await asOwner(database, owner, async (query) => {
+        await grant?.consume(query);
         await campaign(query, owner, id);
         const [match] = await campaignFiles(query, id, file);
         if (!match) throw new ApiError("NOT_FOUND");

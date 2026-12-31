@@ -327,12 +327,33 @@ async function accountTimeZone(query: Query, owner: string) {
   );
 }
 
-async function deliveryQuery(database: Database, sql: string, values: unknown[] = []) {
+export type DeliveryEnvironment = "development" | "deployed";
+
+async function deliveryQuery(
+  database: Database,
+  environment: DeliveryEnvironment,
+  sql: string,
+  values: unknown[] = [],
+) {
   const connection = await database.connect();
+  let discard = false;
   try {
-    return (await connection.query(sql, values)).rows;
+    await connection.query("begin");
+    await connection.query("select set_config('bulkmailer.delivery_environment', $1, true)", [
+      environment,
+    ]);
+    const { rows } = await connection.query(sql, values);
+    await connection.query("commit");
+    return rows;
+  } catch (error) {
+    try {
+      await connection.query("rollback");
+    } catch {
+      discard = true;
+    }
+    throw error;
   } finally {
-    connection.release();
+    connection.release(discard);
   }
 }
 
@@ -491,13 +512,15 @@ export function mountDeliveryExecution(
     database: Database;
     writer: Database;
     secret: string;
+    environment?: DeliveryEnvironment;
     storage?: AttachmentStorage;
     logger: Logger;
     syntheticRequest?: typeof fetch;
     live?: LiveApproval;
   },
 ) {
-  const { database, writer, secret, storage, logger, live } = options;
+  const { database, writer, secret, storage, logger, environment = "development" } = options;
+  const live = environment === "development" ? options.live : undefined;
   const expected = Buffer.from("Bearer " + secret);
   // Synthetic executions use an in-process response, including when controlled acceptance is configured.
   const syntheticRequest: typeof fetch =
@@ -525,13 +548,18 @@ export function mountDeliveryExecution(
     const provided = Buffer.from(request.get("Authorization") ?? "");
     if (expected.length !== provided.length || !timingSafeEqual(expected, provided))
       throw new ApiError("UNAUTHENTICATED");
-    if (request.get("X-Delivery-Environment") !== "development") throw new ApiError("FORBIDDEN");
+    if (request.get("X-Delivery-Environment") !== environment) throw new ApiError("FORBIDDEN");
     if (active >= 2) throw new ApiError("DEPENDENCY_UNAVAILABLE");
 
     const id = checked(messageId, request.params.id);
     active++;
     try {
-      const [row] = await deliveryQuery(writer, "select * from private.delivery_claim($1)", [id]);
+      const [row] = await deliveryQuery(
+        writer,
+        environment,
+        "select * from private.delivery_claim($1)",
+        [id],
+      );
       if (row) {
         const claim = claimFields.parse(row);
         const mime = await prepare(database, claim, storage, live).catch(() => {
@@ -540,10 +568,11 @@ export function mountDeliveryExecution(
         });
         let token = "synthetic";
         let senderVersion: string | null = null;
-        const controlled = claim.live_approval_id === live?.approvalId ? live : undefined;
+        const controlled = live && claim.live_approval_id === live.approvalId ? live : undefined;
         if (mime && controlled) {
           const [credential] = await deliveryQuery(
             writer,
+            environment,
             "select * from private.delivery_gmail_credential($1,$2,$3,$4,$5)",
             [id, claim.claim, controlled.approvalId, controlled.config.clientId, GMAIL_SCOPE],
           );
@@ -568,21 +597,25 @@ export function mountDeliveryExecution(
             : { status: "reconnect_required" as const };
           if (refresh.status === "authorized") token = refresh.accessToken;
           else if (refresh.status === "reconnect_required" && senderVersion) {
-            await deliveryQuery(writer, "select private.delivery_gmail_reconnect($1,$2,$3)", [
-              id,
-              claim.claim,
-              senderVersion,
-            ]);
+            await deliveryQuery(
+              writer,
+              environment,
+              "select private.delivery_gmail_reconnect($1,$2,$3)",
+              [id, claim.claim, senderVersion],
+            );
           }
         }
-        if (!mime || (claim.live_approval_id && token === "synthetic")) {
-          await deliveryQuery(writer, "select private.delivery_preparation_blocked($1,$2)", [
-            id,
-            claim.claim,
-          ]);
+        if (!mime || (claim.live_approval_id && (!controlled || token === "synthetic"))) {
+          await deliveryQuery(
+            writer,
+            environment,
+            "select private.delivery_preparation_blocked($1,$2)",
+            [id, claim.claim],
+          );
         } else {
           const [authorization] = await deliveryQuery(
             writer,
+            environment,
             "select private.delivery_authorize($1,$2,$3,$4) as authorized",
             [id, claim.claim, controlled?.approvalId ?? null, senderVersion],
           );
@@ -593,14 +626,16 @@ export function mountDeliveryExecution(
               controlled ? fetch : syntheticRequest,
             );
             if (result.status === "reconnect_required" && controlled && senderVersion)
-              await deliveryQuery(writer, "select private.delivery_gmail_reconnect($1,$2,$3)", [
-                id,
-                claim.claim,
-                senderVersion,
-              ]);
+              await deliveryQuery(
+                writer,
+                environment,
+                "select private.delivery_gmail_reconnect($1,$2,$3)",
+                [id, claim.claim, senderVersion],
+              );
             if (result.status === "retryable_rejection") {
               const [retry] = await deliveryQuery(
                 writer,
+                environment,
                 "select private.defer_delivery_retry($1,$2,$3,$4,$5,$6) as deferred",
                 [id, claim.claim, retryLimit, firstDelay, secondDelay, result.providerUntil],
               );
@@ -613,12 +648,17 @@ export function mountDeliveryExecution(
               result.status === "accepted" || result.status === "uncertain"
                 ? result.status
                 : "failed";
-            await deliveryQuery(writer, "select private.delivery_finish($1,$2,$3,$4)", [
-              id,
-              claim.claim,
-              state,
-              result.status === "accepted" ? result.providerMessageId : null,
-            ]);
+            await deliveryQuery(
+              writer,
+              environment,
+              "select private.delivery_finish($1,$2,$3,$4)",
+              [
+                id,
+                claim.claim,
+                state,
+                result.status === "accepted" ? result.providerMessageId : null,
+              ],
+            );
           }
         }
       }
@@ -635,6 +675,7 @@ export function openDelivery(env: NodeJS.ProcessEnv, writer: Database, logger: L
   if (env.BULKMAILER_DELIVERY_MODE !== "synthetic") throw new Error("Unsupported delivery mode");
   const secret = deliverySecret(env.BULKMAILER_DELIVERY_INTERNAL_SECRET);
   const settings = deliveryConnection(env);
+  const { environment } = settings;
   let queue: ReturnType<typeof deliveryQueue> | undefined;
   let stopping = false;
   let active: Promise<void> | undefined;
@@ -642,13 +683,23 @@ export function openDelivery(env: NodeJS.ProcessEnv, writer: Database, logger: L
   async function publish() {
     if (Date.now() >= notificationMaintenanceDue) {
       notificationMaintenanceDue = Date.now() + 60_000;
-      await deliveryQuery(writer, "select private.maintain_delivery_notifications()").catch(() => {
+      await deliveryQuery(
+        writer,
+        environment,
+        "select private.maintain_delivery_notifications()",
+      ).catch(() => {
         logger.warn({ event: "delivery_notification_maintenance_unavailable" });
       });
     }
     const batch = z
       .array(z.object({ message_id: messageId }))
-      .parse(await deliveryQuery(writer, "select * from private.delivery_publication_batch()"));
+      .parse(
+        await deliveryQuery(
+          writer,
+          environment,
+          "select * from private.delivery_publication_batch()",
+        ),
+      );
     if (!batch.length) return;
     if (!queue) {
       queue = deliveryQueue(settings);
@@ -681,6 +732,7 @@ export function openDelivery(env: NodeJS.ProcessEnv, writer: Database, logger: L
   }, 2000).unref();
   return {
     secret,
+    environment,
     async close() {
       stopping = true;
       clearInterval(timer);

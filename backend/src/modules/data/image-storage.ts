@@ -85,10 +85,12 @@ export async function uploadImage(
   storage: ImageStorage,
   owner: string,
   input: Buffer,
+  consume?: (query: Query) => Promise<void>,
 ) {
   const image = await normalizeImage(input);
   const id = randomUUID();
   await asOwner(database, owner, async (query) => {
+    await consume?.(query);
     await query("select pg_advisory_xact_lock(hashtextextended($1, 6))", [owner]);
     const result = await query(
       "select coalesce(sum(size_bytes), 0)::int as bytes from public.image_assets where user_id = $1",

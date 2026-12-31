@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { readFileSync, readdirSync } = require("node:fs");
+const { crc32 } = require("node:zlib");
 const { Writable } = require("node:stream");
 const { test } = require("node:test");
 const { PGlite } = require("@electric-sql/pglite");
@@ -10,6 +11,7 @@ const { listen } = require("../../../backend/tests/fixtures/loopback.cjs");
 
 const owner = "10000000-0000-4000-8000-000000000001";
 const other = "10000000-0000-4000-8000-000000000002";
+const transferOrigin = "https://frontend.example.test";
 const email = "alpha@example.test";
 const logs = [];
 const logger = pino(
@@ -76,6 +78,13 @@ async function fixture(t, port) {
   const app = createApp({
     database,
     logger,
+    fileTransferOrigin: transferOrigin,
+    imageStorage: {
+      origin: "https://images.example.test",
+      async put(key, bytes) {
+        objects.set(key, bytes);
+      },
+    },
     attachmentStorage: {
       async put(key, bytes) {
         objects.set(key, bytes);
@@ -139,7 +148,7 @@ async function fixture(t, port) {
       },
     );
   }
-  return { call, sql, execute, upload, download, objects, failures };
+  return { origin, call, sql, execute, upload, download, objects, failures };
 }
 
 const row = (address, values = {}, included = true) => ({ email: address, values, included });
@@ -830,4 +839,99 @@ test("campaign preparation validates ownership, suppression, revisions and curre
   await call("dashboard/checklist/dismiss", "POST");
   assert.equal((await call("dashboard/checklist")).dismissed, true);
   assert.equal((await call("dashboard/checklist", "GET", undefined, other)).dismissed, false);
+});
+
+test("direct file transfers enforce purpose, ownership, expiry, replay and actual byte limits", async (t) => {
+  const { origin, call, sql, objects } = await fixture(t);
+  const draft = await call("campaigns", "POST", { name: "Direct transfer fixture" });
+  const path = "campaigns/" + draft.id + "/attachments";
+  const headers = { Origin: transferOrigin, "Content-Type": "application/octet-stream" };
+  function direct(path, grant, body, headerOverrides = {}) {
+    return fetch(origin + "/api/v1/" + path, {
+      method: body ? "POST" : "GET",
+      headers: { ...headers, ...(grant ? { "X-File-Transfer": grant } : {}), ...headerOverrides },
+      body,
+    });
+  }
+  const input = {
+    size: 10_000_000,
+    metadata: { filename: "boundary.txt", relativePath: null, common: true },
+  };
+  const preflight = await fetch(origin + "/api/v1/" + path, {
+    method: "OPTIONS",
+    headers: {
+      Origin: transferOrigin,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type,x-file-transfer",
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), transferOrigin);
+  assert.equal(await call(path + "/grant", "POST", input, other, 404), "NOT_FOUND");
+  assert.equal(
+    await call(path + "/grant", "POST", { ...input, size: 10_000_001 }, owner, 400),
+    "VALIDATION_ERROR",
+  );
+  const { grant } = await call(path + "/grant", "POST", input);
+  assert.equal(
+    (await direct(path, grant, Buffer.from("a"), { Origin: "https://other.example.test" })).status,
+    403,
+  );
+  assert.equal((await direct(path, null, Buffer.from("a"))).status, 401);
+  assert.equal(
+    (await direct(path, other + grant.slice(owner.length), Buffer.from("a"))).status,
+    401,
+  );
+  assert.equal((await direct("template-images", grant, Buffer.from("a"))).status, 401);
+  assert.equal((await direct(path, grant, Buffer.alloc(10_000_001, 97))).status, 413);
+  const bytes = Buffer.alloc(10_000_000, 97);
+  const accepted = await direct(path, grant, bytes);
+  assert.equal(accepted.status, 201);
+  assert.equal(accepted.headers.get("access-control-allow-origin"), transferOrigin);
+  const {
+    data: { id },
+  } = await accepted.json();
+  assert.equal((await direct(path, grant, bytes)).status, 401);
+  const content = path + "/" + id + "/content";
+  await call(content + "/grant", "POST", { preview: false }, other, 404);
+  const expired = await call(content + "/grant", "POST", { preview: false });
+  await sql.query(
+    "update private.file_transfer_grants set expires_at=clock_timestamp()-interval '1 second' where user_id=$1",
+    [owner],
+  );
+  assert.equal((await direct(content, expired.grant)).status, 401);
+  const read = await call(content + "/grant", "POST", { preview: false });
+  assert.equal((await direct(content + "?preview=1", read.grant)).status, 401);
+  const downloaded = await direct(content, read.grant);
+  assert.equal(downloaded.status, 200);
+  assert.match(downloaded.headers.get("content-disposition"), /^attachment;/);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
+  assert.equal((await direct(content, read.grant)).status, 401);
+
+  const sharp = require("../../../backend/node_modules/sharp");
+  const image = await sharp({ create: { width: 1, height: 1, channels: 3, background: "#000" } })
+    .png()
+    .toBuffer();
+  const size = 5 * 1024 * 1024;
+  const text = Buffer.alloc(size - image.length - 12, 65);
+  Buffer.from("fixture\0").copy(text);
+  const ancillary = Buffer.alloc(12 + text.length);
+  ancillary.writeUInt32BE(text.length);
+  ancillary.write("tEXt", 4);
+  text.copy(ancillary, 8);
+  ancillary.writeUInt32BE(crc32(ancillary.subarray(4, -4)), ancillary.length - 4);
+  const boundary = Buffer.concat([image.subarray(0, -12), ancillary, image.subarray(-12)]);
+  assert.equal(boundary.length, size);
+  await call("template-images/grant", "POST", { size: size + 1 }, owner, 400);
+  const imageGrant = await call("template-images/grant", "POST", { size });
+  assert.equal(
+    (await direct("template-images", imageGrant.grant, Buffer.alloc(size + 1))).status,
+    413,
+  );
+  const imageResponse = await direct("template-images", imageGrant.grant, boundary);
+  assert.equal(imageResponse.status, 200);
+  const { data: result } = await imageResponse.json();
+  assert.ok(objects.has(new URL(result.url).pathname.slice(1)));
+  assert.equal((await direct("template-images", imageGrant.grant, boundary)).status, 401);
+  assert.ok(logs.every((line) => !line.includes(grant) && !line.includes(read.grant)));
 });

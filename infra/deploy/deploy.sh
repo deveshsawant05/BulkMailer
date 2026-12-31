@@ -31,7 +31,7 @@ compose() {
     docker compose --env-file /etc/bulkmailer/ingress.env --env-file "$candidate" "$@"
 }
 
-# Launch only the web services. Delivery is gated on durable environment isolation.
+# Launch only the web services. Keep delivery disabled until hosted isolation and synthetic acceptance are approved.
 compose config --quiet
 nft list table inet bulkmailer_metadata >/dev/null
 systemctl start bulkmailer-storage-credentials@backend.service

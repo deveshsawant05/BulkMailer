@@ -16,9 +16,19 @@ import { suppressionRoutes } from "./suppression-routes.ts";
 import { contactRoutes } from "./contact-routes.ts";
 import { campaignRecipientRoutes, legacyEmails } from "./campaign-recipients.ts";
 import { templateRoutes } from "./template-routes.ts";
+import {
+  checkTransferSize,
+  issueFileTransfer,
+  readFileTransfer,
+  registerTransferPreflight,
+} from "./file-transfer.ts";
 import { campaignAttachmentRoutes } from "./campaign-attachments.ts";
 import type { LiveApproval } from "../delivery/live-approval.ts";
-import { campaignDeliveryManagementRoutes, campaignDeliveryRoutes } from "../delivery/runtime.ts";
+import {
+  campaignDeliveryManagementRoutes,
+  campaignDeliveryRoutes,
+  type DeliveryEnvironment,
+} from "../delivery/runtime.ts";
 import type { AttachmentStorage } from "./attachment-storage.ts";
 
 const text = z.string().max(1024 * 1024);
@@ -74,12 +84,21 @@ export function dataRoutes(
   attachmentStorage?: AttachmentStorage,
   deliveryEnabled = false,
   deliveryLive?: LiveApproval,
+  deliveryEnvironment: DeliveryEnvironment = "development",
+  fileTransferOrigin?: string,
 ) {
   const router = Router();
   const route: OwnerRoute = (operation) => async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
     const userId = await requireVerifiedUser(request, verifyUser);
-    const data = await asOwner(database, userId, (query) => operation(query, userId, request));
+    const data = await asOwner(database, userId, async (query) => {
+      if (deliveryEnvironment === "deployed") {
+        await query("select set_config('bulkmailer.delivery_environment', $1, true)", [
+          deliveryEnvironment,
+        ]);
+      }
+      return operation(query, userId, request);
+    });
     response.json({ data });
   };
 
@@ -89,11 +108,32 @@ export function dataRoutes(
   contactRoutes(router, route, parsePayload);
   suppressionRoutes(router, route);
   campaignRecipientRoutes(router, route, parsePayload, deliveryEnabled, deliveryLive);
-  campaignAttachmentRoutes(router, route, database, verifyUser, attachmentStorage);
+  campaignAttachmentRoutes(
+    router,
+    route,
+    database,
+    verifyUser,
+    attachmentStorage,
+    fileTransferOrigin,
+  );
 
+  const imageSize = z.strictObject({ size: z.number().int().min(1).max(maxImageBytes) });
+  if (fileTransferOrigin) {
+    router.post(
+      "/template-images/grant",
+      parseJsonBody,
+      route(async (query, owner, request) => {
+        if (!imageStorage) throw new ApiError("DEPENDENCY_UNAVAILABLE");
+        return issueFileTransfer(query, owner, "image", checked(imageSize, request.body));
+      }),
+    );
+  }
+  registerTransferPreflight(router, "/template-images", fileTransferOrigin, "POST");
   let activeUploads = 0;
   router.post("/template-images", async (request, response, next) => {
-    const owner = await requireVerifiedUser(request, verifyUser);
+    const grant = await readFileTransfer(database, request, response, fileTransferOrigin, "image");
+    const owner = grant?.owner ?? (await requireVerifiedUser(request, verifyUser));
+    if (grant) checkTransferSize(request, imageSize.parse(grant.payload).size, maxImageBytes);
     if (!imageStorage) throw new ApiError("DEPENDENCY_UNAVAILABLE");
     if (!request.is("application/octet-stream")) throw new ApiError("UNSUPPORTED_MEDIA_TYPE");
     if (activeUploads >= 3) throw new ApiError("DEPENDENCY_UNAVAILABLE");
@@ -106,7 +146,7 @@ export function dataRoutes(
           activeUploads--;
           return next(error);
         }
-        uploadImage(database, imageStorage, owner, request.body)
+        uploadImage(database, imageStorage, owner, request.body, grant?.consume)
           .then((data) => response.set("Cache-Control", "no-store").json({ data }), next)
           .finally(() => {
             activeUploads--;

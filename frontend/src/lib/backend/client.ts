@@ -11,7 +11,7 @@ type IdentityResult =
   | { status: "authenticated"; userId: string }
   | { status: "unauthenticated" | "forbidden" | "unavailable" | "invalid_response" };
 
-function getEndpoint(path = "/api/v1/me"): URL | undefined {
+export function getEndpoint(path = "/api/v1/me"): URL | undefined {
   const base = process.env.BACKEND_BASE_URL;
   if (!base || !/^https?:\/\/[^/%]+\/?$/i.test(base)) return;
   const localHttp = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";

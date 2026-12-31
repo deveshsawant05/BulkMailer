@@ -1,4 +1,6 @@
 "use client";
+
+import { authorizeFileTransfer } from "@/app/actions/file-transfer";
 import Link from "next/link";
 import { TemplateNavigation } from "./template-navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -232,11 +234,46 @@ export function TemplateEditor({
     try {
       let url = image.url.trim();
       if (imageFile) {
-        const form = new FormData();
-        form.set("image", imageFile);
-        const result = await uploadTemplateImage(form);
-        if ("error" in result) throw new Error(result.error);
-        url = result.url;
+        if (!imageFile.size || imageFile.size > 5 * 1024 * 1024)
+          throw new Error("Choose a PNG or JPEG up to 5 MiB.");
+        const ticket = await authorizeFileTransfer({ kind: "image", size: imageFile.size });
+        if (ticket && "error" in ticket) throw new Error(ticket.error);
+        if (ticket) {
+          const response = await fetch(ticket.url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/octet-stream",
+              "X-File-Transfer": ticket.grant,
+            },
+            credentials: "omit",
+            redirect: "error",
+            signal: AbortSignal.timeout(60000),
+            body: imageFile,
+          });
+          if (!response.ok) {
+            if (response.status === 422)
+              throw new Error("You have reached your 50 MiB image allowance.");
+            throw new Error("Image upload failed. Check the file and try again.");
+          }
+          const result: unknown = await response.json();
+          if (
+            !result ||
+            typeof result !== "object" ||
+            !("data" in result) ||
+            !result.data ||
+            typeof result.data !== "object" ||
+            !("url" in result.data) ||
+            typeof result.data.url !== "string"
+          )
+            throw new Error("Image upload failed.");
+          url = result.data.url;
+        } else {
+          const form = new FormData();
+          form.set("image", imageFile);
+          const result = await uploadTemplateImage(form);
+          if ("error" in result) throw new Error(result.error);
+          url = result.url;
+        }
       }
       if (!imageUrl(url)) throw new Error("Enter an HTTPS image URL or a supported variable.");
       const output = { url, alt: image.alt.trim() };

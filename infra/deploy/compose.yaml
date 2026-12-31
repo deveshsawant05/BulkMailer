@@ -25,6 +25,8 @@ services:
       AWS_PROFILE: bulkmailer
       BULKMAILER_ATTACHMENT_AWS_PROFILE: bulkmailer
       BULKMAILER_DELIVERY_MODE: disabled
+      BULKMAILER_DELIVERY_ENVIRONMENT: deployed
+      BULKMAILER_RESTRICTED_ACCESS: "true"
     volumes:
       - /etc/bulkmailer/supabase-ca.pem:/run/bulkmailer/supabase-ca.pem:ro
       - type: bind
@@ -33,8 +35,8 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    networks: [web, egress]
-    mem_limit: 384m
+    networks: [web, egress, queue]
+    mem_limit: 640m
     stop_grace_period: 30s
 
   worker:
@@ -44,6 +46,9 @@ services:
     env_file:
       - path: /etc/bulkmailer/worker.env
         required: false
+    environment:
+      BULKMAILER_DELIVERY_ENVIRONMENT: deployed
+      BULKMAILER_DELIVERY_BACKEND_ORIGIN: http://backend:4000
     networks: [queue]
     mem_limit: 128m
     stop_grace_period: 100s

@@ -51,4 +51,4 @@ Phase 10 development delivery is behind opt-in configuration. The existing EC2 i
 
 ## Phase 12 local preparation
 
-Independent container builds, the EC2 deployment model, temporary storage credential configuration, maintenance units and gated ECR publishing are available locally. Large-file transfer, durable delivery environment isolation and combined capacity acceptance remain open. Hosted acceptance is pending. Connect `bulkmailer.tech` only when the restricted deployment is ready. See [the Phase 12 checkpoint](phases/phase-12-progress.md) for verification and remaining gates.
+Independent container builds, temporary storage credentials, maintenance units and gated ECR publishing are prepared locally. Direct transfer and durable delivery environment isolation passed local checks. The existing t3.small resize is the preferred acceptance candidate, subject to owner approval and a combined workload test. Live IAM, ingress, restricted deployment, capacity and recovery acceptance remain open. Connect `bulkmailer.tech` after restricted acceptance. See [the Phase 12 checkpoint](phases/phase-12-progress.md).

@@ -47,3 +47,22 @@ test("worker validates opaque jobs and calls the authenticated internal operatio
   await assert.rejects(processJob(job), /Delivery operation unavailable/);
   assert.equal(request.mock.callCount(), 2);
 });
+
+test("deployed worker requires production and an independently scoped Redis identity", () => {
+  const env = {
+    NODE_ENV: "production",
+    BULKMAILER_DELIVERY_ENVIRONMENT: "deployed",
+    BULKMAILER_REDIS_PASSWORD: "x".repeat(43),
+    BULKMAILER_DELIVERY_NAMESPACE: "bulkmailer-deployed-main",
+  };
+  const { connection, environment, prefix } = deliveryConnection(env);
+  assert.equal(environment, "deployed");
+  assert.equal(prefix, "bulkmailer-deployed-main");
+  assert.equal(connection.host, "redis");
+  assert.equal(connection.port, 6379);
+  assert.equal(connection.username, "delivery-deployed");
+  assert.throws(() => deliveryConnection({ ...env, NODE_ENV: "development" }));
+  assert.throws(() =>
+    deliveryConnection({ ...env, BULKMAILER_DELIVERY_NAMESPACE: "bulkmailer-dev-main" }),
+  );
+});

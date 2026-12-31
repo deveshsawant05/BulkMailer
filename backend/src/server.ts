@@ -3,6 +3,7 @@ import { createApp } from "./app.ts";
 import { ConfigurationError, readConfig } from "./config/env.ts";
 import { createLogger } from "./lib/logger.ts";
 import { createUserVerifier } from "./modules/auth/verify-user.ts";
+import { readFileTransferOrigin } from "./modules/data/file-transfer.ts";
 import { openImageStorage } from "./modules/data/image-storage.ts";
 import { openAttachmentStorage } from "./modules/data/attachment-storage.ts";
 import { openPersistence } from "./modules/data/pools.ts";
@@ -32,9 +33,15 @@ function start() {
     : undefined;
   const delivery = persistence && openDelivery(process.env, persistence.gmailWriter, logger);
   const app = createApp({
-    deliveryLive: delivery ? readLiveApproval(process.env, gmailProvider) : undefined,
+    deliveryLive:
+      delivery?.environment === "development"
+        ? readLiveApproval(process.env, gmailProvider)
+        : undefined,
     deliverySecret: delivery?.secret,
+    deliveryEnvironment: process.env.NODE_ENV === "production" ? "deployed" : "development",
+    fileTransferOrigin: readFileTransferOrigin(process.env.BULKMAILER_FILE_TRANSFER_ORIGIN),
     verifyUser: createUserVerifier(config),
+    restrictedOwnerId: config.restrictedOwnerId,
     logger,
     gmailProvider,
     imageStorage: openImageStorage(process.env),

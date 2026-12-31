@@ -172,9 +172,26 @@ paths:
       responses:
         "200": { description: Sanitized HTML and validated subject. }
         "400": { description: Invalid subject or example values. }
+  /api/v1/template-images/grant:
+    post:
+      summary: Authorize one direct file transfer for the verified owner.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [size]
+              properties:
+                size: { type: integer, minimum: 1, maximum: 5242880 }
+      responses:
+        "200": { $ref: "#/components/responses/FileTransferGrant" }
+        "401": { description: A verified session is required. }
   /api/v1/template-images:
     post:
-      security: [{ SupabaseBearer: [] }]
+      security: [{ SupabaseBearer: [] }, { FileTransferGrant: [] }]
       summary: Upload a publicly deliverable template or signature image through Express.
       requestBody:
         required: true
@@ -699,6 +716,33 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/campaigns/{id}/attachments/grant:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      summary: Authorize one direct file transfer for the verified owner.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [size, metadata]
+              properties:
+                size: { type: integer, minimum: 1, maximum: 10000000 }
+                metadata:
+                  type: object
+                  additionalProperties: false
+                  required: [filename, relativePath, common]
+                  properties:
+                    filename: { type: string, maxLength: 255 }
+                    relativePath: { type: [string, "null"], maxLength: 1024 }
+                    common: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/FileTransferGrant" }
+        "401": { description: A verified session is required. }
+        "404": { description: The owned draft or available file could not be found. }
   /api/v1/campaigns/{id}/attachments:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -725,12 +769,12 @@ paths:
                       maxEncodedBytes: { type: integer, minimum: 0 }
     post:
       summary: Upload one file to an owned draft
-      security: [{ SupabaseBearer: [] }]
+      security: [{ SupabaseBearer: [] }, { FileTransferGrant: [] }]
       parameters:
         - name: X-Attachment-Metadata
           in: header
-          required: true
-          description: Percent-encoded JSON with filename, nullable relativePath and boolean common.
+          required: false
+          description: Required with SupabaseBearer. Percent-encoded JSON with filename, nullable relativePath and boolean common.
           schema: { type: string }
       requestBody:
         required: true
@@ -802,13 +846,34 @@ paths:
       responses:
         "200": { description: File is unavailable and remains accounted until storage deletion. }
         "404": { description: Owned editable campaign and ready file required. }
+  /api/v1/campaigns/{id}/attachments/{file}/content/grant:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: file, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Authorize one direct file transfer for the verified owner.
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [preview]
+              properties:
+                preview: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/FileTransferGrant" }
+        "401": { description: A verified session is required. }
+        "404": { description: The owned draft or available file could not be found. }
   /api/v1/campaigns/{id}/attachments/{file}/content:
     parameters:
       - { $ref: "#/components/parameters/Id" }
       - { name: file, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       summary: Download an owned file or preview a validated PNG or JPEG
-      security: [{ SupabaseBearer: [] }]
+      security: [{ SupabaseBearer: [] }, { FileTransferGrant: [] }]
       parameters:
         - { name: preview, in: query, schema: { type: string, enum: ["1"] } }
       responses:
@@ -1420,13 +1485,13 @@ paths:
   /api/v1/internal/delivery/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
-      summary: Process an eligible message through the development worker boundary
+      summary: Process an eligible message through the matching worker boundary
       security: [{ DeliveryBearer: [] }]
       parameters:
         - in: header
           name: X-Delivery-Environment
           required: true
-          schema: { const: development }
+          schema: { type: string, enum: [development, deployed] }
       responses:
         "204":
           { description: "Processing operation completed or the identifier has no claimable work." }
@@ -1522,14 +1587,33 @@ components:
                 }
               recipients: { type: array, maxItems: 10000, items: { type: string, maxLength: 320 } }
   securitySchemes:
+    FileTransferGrant:
+      type: apiKey
+      in: header
+      name: X-File-Transfer
+      description: Single-use grant scoped to the owner, operation and resource. Requires the configured frontend Origin.
     DeliveryBearer:
       type: http
       scheme: bearer
-      description: Separate development delivery worker service credential.
+      description: Environment-specific delivery worker service credential.
     SupabaseBearer:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  responses:
+    FileTransferGrant:
+      description: Private single-use grant valid for two minutes.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [grant]
+                properties:
+                  grant: { type: string }
   headers:
     RequestId:
       description: Server-generated request identifier.

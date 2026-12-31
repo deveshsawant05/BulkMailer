@@ -113,3 +113,5 @@ The delivery probe in `frontend/tests/backend/delivery.test.cjs` covers schedule
 ## Phase 12 preparation verification
 
 See the [Phase 12 checkpoint](phases/phase-12-progress.md) for local verification and the [deployment runbook](DEPLOYMENT.md) for blocked hosted checks. Use synthetic provider and data fixtures for deployment acceptance.
+
+Build Express then run `npm run test:backend` in `frontend/`. The direct transfer fixture validates exact 5 MiB and 10 MB payloads, byte-for-byte download, and grant rejection paths. The delivery fixture launches a deployed synthetic execution and verifies immutable environment and provider bindings. Set the existing disposable PostgreSQL port option for PostgreSQL 17 coverage. Run the named official workspace Chromium tests for campaign attachments and the standard template editor for desktop and mobile regression evidence.

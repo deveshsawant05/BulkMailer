@@ -32,6 +32,8 @@ const schema = z.object({
     .refine(isSupabaseOrigin)
     .transform((value) => new URL(value).origin),
   SUPABASE_PUBLISHABLE_KEY: z.string().refine(isPublicSupabaseKey),
+  BULKMAILER_RESTRICTED_ACCESS: z.enum(["false", "true"]).default("false"),
+  BULKMAILER_RESTRICTED_OWNER_ID: z.uuid().optional(),
 });
 
 export type Config = {
@@ -39,6 +41,7 @@ export type Config = {
   port: number;
   supabaseUrl: string;
   supabasePublishableKey: string;
+  restrictedOwnerId?: string;
 };
 
 export class ConfigurationError extends Error {
@@ -59,10 +62,14 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   }
 
   const config = result.data;
+  const restricted = config.BULKMAILER_RESTRICTED_ACCESS === "true";
+  if (restricted && !config.BULKMAILER_RESTRICTED_OWNER_ID)
+    throw new ConfigurationError(["BULKMAILER_RESTRICTED_OWNER_ID"]);
   return {
     host: config.HOST,
     port: config.PORT,
     supabaseUrl: config.SUPABASE_URL,
     supabasePublishableKey: config.SUPABASE_PUBLISHABLE_KEY,
+    ...(restricted ? { restrictedOwnerId: config.BULKMAILER_RESTRICTED_OWNER_ID } : {}),
   };
 }

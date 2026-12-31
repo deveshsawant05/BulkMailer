@@ -16,8 +16,17 @@ const USER = {
   email_confirmed_at: "2026-01-01T00:00:00Z",
 };
 
-function service(url) {
-  const config = readConfig({ SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: KEY });
+function service(url, restrictedOwnerId) {
+  const config = readConfig({
+    SUPABASE_URL: url,
+    SUPABASE_PUBLISHABLE_KEY: KEY,
+    ...(restrictedOwnerId
+      ? {
+          BULKMAILER_RESTRICTED_ACCESS: "true",
+          BULKMAILER_RESTRICTED_OWNER_ID: restrictedOwnerId,
+        }
+      : {}),
+  });
   const app = createApp({
     verifyUser: createUserVerifier(config),
     logger: pino({ level: "silent" }),
@@ -60,6 +69,8 @@ test("real Supabase SDK uses the configured Auth endpoint and accepts only perma
       `Bearer synthetic.${variant}.fixture`,
     ]),
   );
+  await service(url, USER.id)("valid").expect(200);
+  await service(url, "10000000-0000-4000-8000-000000000001")("valid").expect(403);
 });
 
 test("SDK rejects expired and revoked sessions and separates provider failures", async (t) => {

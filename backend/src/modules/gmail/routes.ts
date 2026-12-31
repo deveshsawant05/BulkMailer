@@ -69,7 +69,12 @@ function input<T>(schema: z.ZodType<T>, value: unknown): T {
   return parsed.data;
 }
 
-export function gmailRoutes(writer: Database, verifyUser: VerifyUser, provider?: Provider) {
+export function gmailRoutes(
+  writer: Database,
+  verifyUser: VerifyUser,
+  provider?: Provider,
+  allowVerificationMail = true,
+) {
   const router = Router();
 
   async function routine(sql: string, parameters: unknown[]) {
@@ -182,7 +187,7 @@ export function gmailRoutes(writer: Database, verifyUser: VerifyUser, provider?:
   post("/:id/verify", async (request, owner) => {
     input(z.strictObject({}), request.body);
     const id = input(z.uuid(), request.params.id);
-    if (!provider) return { status: "unavailable" };
+    if (!provider || !allowVerificationMail) return { status: "unavailable" };
     const { config, google } = provider;
     const { result } = z
       .object({ result: verificationClaim })

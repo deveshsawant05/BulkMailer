@@ -52,6 +52,8 @@ export function createUserVerifier(config: Config): VerifyUser {
       if (user.data.is_anonymous || user.data.role !== "authenticated")
         return { status: "invalid" };
       if (!user.data.email || !user.data.email_confirmed_at) return { status: "forbidden" };
+      if (config.restrictedOwnerId && user.data.id !== config.restrictedOwnerId)
+        return { status: "forbidden" };
       return { status: "verified", userId: user.data.id };
     } catch {
       return { status: "unavailable" };

@@ -45,6 +45,21 @@ test("config reports missing provider setting names without printing values", ()
   assert.throws(() => readConfig({}), { fields: ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"] });
 });
 
+test("restricted API startup requires a valid owner UUID", () => {
+  const restricted = { BULKMAILER_RESTRICTED_ACCESS: "true" };
+  rejects(restricted, "BULKMAILER_RESTRICTED_OWNER_ID");
+  rejects(
+    { ...restricted, BULKMAILER_RESTRICTED_OWNER_ID: "invalid" },
+    "BULKMAILER_RESTRICTED_OWNER_ID",
+  );
+  const owner = "10000000-0000-4000-8000-000000000001";
+  assert.equal(
+    readConfig({ ...settings, ...restricted, BULKMAILER_RESTRICTED_OWNER_ID: owner })
+      .restrictedOwnerId,
+    owner,
+  );
+});
+
 test("config rejects malformed ports and bind addresses", () => {
   for (const PORT of ["", "0", "65536", "+40", "40.0", "4e2", " 4000", "4000\n"])
     rejects({ PORT }, "PORT");

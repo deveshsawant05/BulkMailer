@@ -964,6 +964,199 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
     assert.ok(metadata.expired_at);
   });
 
+  await t.test(
+    "durable execution environment rejects crossed publication, claims and authorization",
+    async () => {
+      await next;
+      const fixtures = [];
+      for (const environment of ["development", "deployed"]) {
+        const id = randomUUID();
+        const message = randomUUID();
+        const execution = randomUUID();
+        await sql.query(
+          `insert into private.delivery_executions
+        (id,campaign_id,user_id,connection_id,mailbox_id,execution_environment,holds_mailbox)
+        values ($1,$2,$3,$4,$5,$6,false)`,
+          [execution, id, owner, sender, mailbox, environment],
+        );
+        await sql.query(
+          "insert into private.delivery_messages (id,execution_id,recipient_id) values ($1,$2,$3)",
+          [message, execution, randomUUID()],
+        );
+        fixtures.push({ execution, message, environment });
+      }
+      const [development, deployed] = fixtures;
+      await assert.rejects(
+        sql.query(
+          "update private.delivery_executions set execution_environment='deployed' where id=$1",
+          [development.execution],
+        ),
+        /immutable/,
+      );
+      await assert.rejects(
+        sql.query("update private.delivery_executions set live_approval_id=$2 where id=$1", [
+          development.execution,
+          randomUUID(),
+        ]),
+        /immutable/,
+      );
+      await assert.rejects(
+        sql.query(
+          `insert into private.delivery_executions
+      (campaign_id,user_id,connection_id,mailbox_id,execution_environment,live_approval_id)
+      values ($1,$2,$3,$4,'deployed',$5)`,
+          [randomUUID(), owner, sender, mailbox, randomUUID()],
+        ),
+        { code: "23514" },
+      );
+      for (const [own, foreign] of [
+        [development, deployed],
+        [deployed, development],
+      ]) {
+        const tx = port ? await sql.connect() : sql;
+        try {
+          await tx.query("begin");
+          await tx.query("select set_config('bulkmailer.delivery_environment',$1,true)", [
+            own.environment,
+          ]);
+          // Retain the shared-mailbox serialization constraint while making one fixture eligible.
+          await tx.query(
+            "update private.delivery_executions set holds_mailbox=false where mailbox_id=$1",
+            [mailbox],
+          );
+          await tx.query("update private.delivery_executions set holds_mailbox=true where id=$1", [
+            foreign.execution,
+          ]);
+          assert.equal(
+            (await tx.query("select * from private.delivery_claim($1)", [foreign.message])).rows
+              .length,
+            0,
+          );
+          const claim = randomUUID();
+          await tx.query(
+            "update private.delivery_messages set state='processing',claim_id=$2,deadline=now()+interval '2 minutes' where id=$1",
+            [foreign.message, claim],
+          );
+          assert.equal(
+            (
+              await tx.query("select private.delivery_authorize($1,$2) as allowed", [
+                foreign.message,
+                claim,
+              ])
+            ).rows[0].allowed,
+            false,
+          );
+          await tx.query("update private.delivery_executions set holds_mailbox=false where id=$1", [
+            foreign.execution,
+          ]);
+          await tx.query("update private.delivery_executions set holds_mailbox=true where id=$1", [
+            own.execution,
+          ]);
+          const published = (await tx.query("select * from private.delivery_publication_batch()"))
+            .rows;
+          assert.ok(published.some(({ message_id }) => message_id === own.message));
+          assert.ok(!published.some(({ message_id }) => message_id === foreign.message));
+          assert.equal(
+            (await tx.query("select * from private.delivery_claim($1)", [own.message])).rows.length,
+            1,
+          );
+        } finally {
+          await tx.query("rollback");
+          if (port) tx.release();
+        }
+      }
+      const deployedId = randomUUID();
+      const deployedSecret = randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
+      let syntheticRequests = 0;
+      const deployedBackend = createApp({
+        database: connection("bulkmailer_app"),
+        gmailWriter: writer,
+        logger,
+        verifyUser: async () => ({ status: "verified", userId: owner }),
+        deliveryEnvironment: "deployed",
+        deliverySecret: deployedSecret,
+        deliveryLive: { ...live, campaignId: deployedId },
+        deliverySyntheticRequest: async () => {
+          syntheticRequests++;
+          return Response.json({ id: "deployed-synthetic" });
+        },
+      });
+      const deployedOrigin = await listen(t, deployedBackend);
+      const processDeployed = (id, environment = "deployed", serviceSecret = deployedSecret) =>
+        fetch(deployedOrigin + "/api/v1/internal/delivery/" + id, {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + serviceSecret,
+            "X-Delivery-Environment": environment,
+          },
+        });
+      assert.equal((await processDeployed(deployed.message, "development")).status, 403);
+      assert.equal((await processDeployed(development.message, "deployed", secret)).status, 401);
+      assert.equal((await processDeployed(development.message)).status, 204);
+      assert.equal(syntheticRequests, 0);
+      const crossed = await fetch(origin + "/api/v1/internal/delivery/" + deployed.message, {
+        method: "POST",
+        headers: { authorization: "Bearer " + secret, "X-Delivery-Environment": "deployed" },
+      });
+      assert.equal(crossed.status, 403);
+      await sql.query(
+        `insert into public.campaigns
+      (id,user_id,gmail_connection_id,name,subject_template,body_template)
+      values ($1,$2,$3,'Deployed fixture','Synthetic','<p>Deployed fixture</p>')`,
+        [deployedId, owner, sender],
+      );
+      await sql.query(
+        "insert into public.campaign_recipients (campaign_id,row_index,recipient_email) values ($1,0,'deployed@example.test')",
+        [deployedId],
+      );
+      const validation = await confirmation(deployedId, owner, sender);
+      const launch = (mode) =>
+        fetch(deployedOrigin + "/api/v1/campaigns/" + deployedId + "/launch", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer fixture." + owner + ".signature",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ ...validation, mode }),
+        });
+      assert.equal((await launch("controlled")).status, 409);
+      assert.equal((await launch("synthetic")).status, 200);
+      await next;
+      const row = (
+        await sql.query(
+          `select m.id,x.execution_environment,x.live_approval_id from private.delivery_messages m
+      join private.delivery_executions x on x.id=m.execution_id where x.campaign_id=$1`,
+          [deployedId],
+        )
+      ).rows[0];
+      assert.equal(row.execution_environment, "deployed");
+      assert.equal(row.live_approval_id, null);
+      await sql.query(
+        "update private.delivery_executions set holds_mailbox=false where mailbox_id=$1",
+        [mailbox],
+      );
+      await sql.query(
+        "update private.delivery_executions set holds_mailbox=true where campaign_id=$1",
+        [deployedId],
+      );
+      assert.equal((await processDeployed(row.id)).status, 204);
+      assert.equal((await processDeployed(row.id)).status, 204);
+      assert.equal(syntheticRequests, 1);
+      assert.equal(providerRequests, 1);
+      await next;
+      await sql.query(
+        "update private.delivery_executions set holds_mailbox=false where campaign_id=$1",
+        [deployedId],
+      );
+      await sql.query("delete from private.delivery_messages where id=any($1::uuid[])", [
+        fixtures.map(({ message }) => message),
+      ]);
+      await sql.query("delete from private.delivery_executions where id=any($1::uuid[])", [
+        fixtures.map(({ execution }) => execution),
+      ]);
+    },
+  );
+
   if (workerEnv) {
     await t.test(
       "EC2 worker runs a due schedule and retries safely after a worker restart",

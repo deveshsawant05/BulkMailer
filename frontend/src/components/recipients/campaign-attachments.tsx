@@ -7,6 +7,7 @@ import {
   matchCampaignAttachments,
   removeCampaignAttachment,
 } from "@/app/actions/campaign-attachments";
+import { authorizeFileTransfer } from "@/app/actions/file-transfer";
 import type { AttachmentOverview } from "@/lib/recipients/attachments";
 
 const endpoint = (campaign: string) => "/api/campaign-attachments?campaign=" + campaign;
@@ -20,29 +21,44 @@ const size = (bytes: number) =>
       ? (bytes / 1000).toFixed(1) + " kB"
       : bytes + " B";
 
-function upload(campaign: string, file: File, common: boolean, progress: (bytes: number) => void) {
-  if (file.size > 10_000_000) return Promise.reject(new Error("Each file must be 10 MB or less."));
+async function upload(
+  campaign: string,
+  file: File,
+  common: boolean,
+  progress: (bytes: number) => void,
+) {
+  if (file.size > 10_000_000) throw new Error("Each file must be 10 MB or less.");
+  const metadata = { filename: file.name, relativePath: file.webkitRelativePath || null, common };
+  const ticket = await authorizeFileTransfer({
+    kind: "upload",
+    campaign,
+    size: file.size,
+    metadata,
+  });
+  if (ticket && "error" in ticket) throw new Error(ticket.error);
   return new Promise<void>((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open("POST", endpoint(campaign));
+    request.open("POST", ticket?.url ?? endpoint(campaign));
     request.timeout = 60_000;
     request.responseType = "json";
     request.setRequestHeader("Content-Type", "application/octet-stream");
-    request.setRequestHeader(
-      "X-Attachment-Metadata",
-      encodeURIComponent(
-        JSON.stringify({
-          filename: file.name,
-          relativePath: file.webkitRelativePath || null,
-          common,
-        }),
-      ),
-    );
+    if (ticket) request.setRequestHeader("X-File-Transfer", ticket.grant);
+    else
+      request.setRequestHeader(
+        "X-Attachment-Metadata",
+        encodeURIComponent(JSON.stringify(metadata)),
+      );
     request.upload.onprogress = (event) => progress(event.loaded);
     request.onload = () =>
       request.status === 201
         ? resolve()
-        : reject(new Error(request.response?.error ?? "Upload failed."));
+        : reject(
+            new Error(
+              request.status === 422
+                ? "You have reached your 250 MB attachment allowance."
+                : (request.response?.error?.message ?? request.response?.error ?? "Upload failed."),
+            ),
+          );
     request.onerror = request.ontimeout = () =>
       reject(new Error("The upload connection was interrupted."));
     request.send(file);
@@ -98,6 +114,44 @@ export function CampaignAttachments({
       setErrors(failures);
       active.current = false;
       setBusy(false);
+    }
+  }
+
+  async function readFile(file: { id: string; filename: string }, href: string, preview?: Window) {
+    try {
+      const ticket = await authorizeFileTransfer({
+        kind: "download",
+        campaign,
+        file: file.id,
+        preview: Boolean(preview),
+      });
+      if (ticket && "error" in ticket) throw new Error(ticket.error);
+      if (!ticket) {
+        (preview ?? window).location.assign(href);
+        return;
+      }
+      const response = await fetch(ticket.url, {
+        headers: { "X-File-Transfer": ticket.grant },
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!response.ok) throw new Error("The attachment is unavailable. Try again.");
+      const blob = await response.blob();
+      if (preview && !/^image\/(png|jpeg)$/.test(blob.type))
+        throw new Error("This attachment cannot be previewed.");
+      const url = URL.createObjectURL(blob);
+      if (preview) preview.location.replace(url);
+      else {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = file.filename;
+        link.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      preview?.close();
+      setErrors([error instanceof Error ? error.message : "The attachment is unavailable."]);
     }
   }
 
@@ -205,7 +259,14 @@ export function CampaignAttachments({
                   </p>
                 </div>
                 {file.available && (
-                  <a className="recipient-link" href={href}>
+                  <a
+                    className="recipient-link"
+                    href={href}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      void readFile(file, href);
+                    }}
+                  >
                     Download
                   </a>
                 )}
@@ -215,6 +276,13 @@ export function CampaignAttachments({
                     href={href + "&preview=1"}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={(event) => {
+                      const preview = window.open("about:blank", "_blank");
+                      if (!preview) return;
+                      preview.opener = null;
+                      event.preventDefault();
+                      void readFile(file, href + "&preview=1", preview);
+                    }}
                   >
                     Preview
                   </a>
