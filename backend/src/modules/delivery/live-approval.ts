@@ -2,7 +2,16 @@ import { z } from "zod";
 import { senderAddress, type GmailConfig, type GoogleGmail } from "../gmail/google.ts";
 
 export const acceptanceSubject = "BulkMailer Phase 10 acceptance";
-export const acceptanceHtml = "<p>BulkMailer Phase 10 synthetic acceptance message.</p>";
+export const acceptanceHtml =
+  "<p>Hello Sample Recipient,</p><p>BulkMailer Phase 10 synthetic acceptance message.</p>";
+export const acceptanceAttachments = [
+  { filename: "acceptance-common.txt", common: true, content: "Synthetic common attachment.\n" },
+  {
+    filename: "acceptance-sample-recipient.txt",
+    common: false,
+    content: "Synthetic attachment for Sample Recipient.\n",
+  },
+] as const;
 
 export function readLiveApproval(
   env: NodeJS.ProcessEnv,
@@ -28,9 +37,7 @@ export function readLiveApproval(
   const cc = env.BULKMAILER_DELIVERY_LIVE_CC
     ? [senderAddress.parse(env.BULKMAILER_DELIVERY_LIVE_CC)]
     : [];
-  const bcc = env.BULKMAILER_DELIVERY_LIVE_BCC
-    ? [senderAddress.parse(env.BULKMAILER_DELIVERY_LIVE_BCC)]
-    : [];
+  const bcc = [senderAddress.parse(env.BULKMAILER_DELIVERY_LIVE_BCC)];
   if (new Set([to, ...cc, ...bcc]).size !== 1 + cc.length + bcc.length)
     throw new Error("Controlled Gmail destinations must be distinct");
   return { approvalId, campaignId, senderId, from, to, cc, bcc, ...provider };

@@ -18,7 +18,12 @@ import type { AttachmentStorage } from "../data/attachment-storage.ts";
 import { asOwner, type Database, type Query } from "../data/database.ts";
 import { checked } from "../data/recipient-input.ts";
 import type { OwnerRoute } from "../data/routes.ts";
-import { acceptanceHtml, acceptanceSubject, type LiveApproval } from "./live-approval.ts";
+import {
+  acceptanceAttachments,
+  acceptanceHtml,
+  acceptanceSubject,
+  type LiveApproval,
+} from "./live-approval.ts";
 import { unseal } from "../gmail/secrets.ts";
 import { GMAIL_SCOPE, senderAddress } from "../gmail/google.ts";
 import { composeGmailMessage } from "../gmail/message.ts";
@@ -274,7 +279,17 @@ function matchesLive(
     data.sender.email === live.from &&
     data.message.subject === acceptanceSubject &&
     data.message.html === acceptanceHtml &&
-    data.files.length === 0 &&
+    data.files.length === acceptanceAttachments.length &&
+    acceptanceAttachments.every((expected) =>
+      data.files.some(
+        (file) =>
+          file.filename === expected.filename &&
+          file.common === expected.common &&
+          file.available &&
+          file.mimeType === "text/plain" &&
+          file.sizeBytes === Buffer.byteLength(expected.content),
+      ),
+    ) &&
     data.envelope.to === live.to &&
     data.envelope.cc.join(",") === live.cc.join(",") &&
     data.envelope.bcc.join(",") === live.bcc.join(",")
@@ -324,6 +339,10 @@ async function prepare(
       return null;
     if (key.checksum && createHash("sha256").update(bytes).digest("hex") !== key.checksum)
       return null;
+    if (claim.live_approval_id) {
+      const expected = acceptanceAttachments.find(({ filename }) => filename === file.filename);
+      if (!expected || !bytes.equals(Buffer.from(expected.content))) return null;
+    }
     attachments.push({ id: file.id, filename: file.filename, contentType: file.mimeType, bytes });
   }
   const result = await composeGmailMessage({

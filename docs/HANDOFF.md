@@ -28,6 +28,6 @@ AWS S3 is the standard object store. Development email images use `bulkmailer-de
 
 Phase 6 development acceptance is complete. The main hardening checkpoint is `b0b2afb`. See the [completion report](phases/phase-6-completion.md) for SEC-002, real PostgreSQL quota and cleanup evidence, the Settings drawer correction, working-tree exceptions and release requirements. The comprehensive authenticated redesign remains deferred. Preserve the uncommitted owner shell and capture files. Phase 7 development work is recorded above.
 
-## Phase 10 in progress
+## Phase 10 complete for development
 
-EC2 Redis is deployed on the existing Sydney instance with loopback SSM. The opt-in producer runs in `backend/`. Start the independent BullMQ consumer from `worker/` with `npm run dev` and its own `.env.local`. Express owns the private delivery migration and MIME/provider engine. Keep delivery disabled against hosted Supabase until the migration is applied. Hosted administrator access and exact live Gmail approval are pending. [Phase 10 verification](phases/phase-10-completion.md)
+EC2 Redis is deployed on the existing Sydney instance with loopback SSM. The opt-in producer runs in `backend/`. Start the independent BullMQ consumer from `worker/` with `npm run dev` and its own `.env.local`. Hosted development records `20261229001000`. The owner-approved controlled Gmail submission was durably accepted. Its fixture and process-local live settings were removed. The owner confirmed receipt, personalization, both attachment contents and BCC privacy. [Phase 10 verification](phases/phase-10-completion.md)

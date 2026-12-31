@@ -20,7 +20,7 @@ const { seal } = require("../../../backend/dist/modules/gmail/secrets.js");
 const { GMAIL_SCOPE } = require("../../../backend/dist/modules/gmail/google.js");
 const {
   acceptanceSubject,
-  acceptanceHtml,
+  acceptanceAttachments,
 } = require("../../../backend/dist/modules/delivery/live-approval.js");
 const { randomUUID } = require("node:crypto");
 
@@ -114,13 +114,39 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
   await sql.query(
     `insert into public.campaigns (id,user_id,gmail_connection_id,name,subject_template,body_template)
     values ($1,$2,$3,'Controlled acceptance fixture',$4,$5)`,
-    [live.campaignId, owner, sender, acceptanceSubject, acceptanceHtml],
+    [
+      live.campaignId,
+      owner,
+      sender,
+      acceptanceSubject,
+      "<p>Hello {{first_name}},</p><p>BulkMailer Phase 10 synthetic acceptance message.</p>",
+    ],
   );
+  const recipient = randomUUID();
   await sql.query(
-    `insert into public.campaign_recipients (campaign_id,row_index,recipient_email,bcc)
-    values ($1,0,$2,$3)`,
-    [live.campaignId, live.to, live.bcc],
+    `insert into public.campaign_recipients (campaign_id,row_index,recipient_email,bcc,id,variables)
+    values ($1,0,$2,$3,$4,'{"first_name":"Sample Recipient"}')`,
+    [live.campaignId, live.to, live.bcc, recipient],
   );
+  const objects = new Map();
+  for (const { filename, common, content } of acceptanceAttachments) {
+    const id = randomUUID();
+    const path = "attachments/" + id;
+    const bytes = Buffer.from(content);
+    objects.set(path, bytes);
+    await sql.query(
+      `insert into public.campaign_attachments
+        (id,campaign_id,filename,storage_path,mime_type,file_size_bytes,is_common,state)
+        values ($1,$2,$3,$4,'text/plain',$5,$6,'ready')`,
+      [id, live.campaignId, filename, path, bytes.length, common],
+    );
+    if (!common)
+      await sql.query("insert into public.campaign_recipient_attachments values ($1,$2,$3)", [
+        live.campaignId,
+        recipient,
+        id,
+      ]);
+  }
   const fetchOriginal = globalThis.fetch;
   let providerRequests = 0;
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -130,6 +156,11 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
     assert.equal(init.redirect, "error");
     assert.match(init.body.toString("ascii"), /To: controlled@example.test/);
     assert.match(init.body.toString("ascii"), /Bcc: blind@example.test/);
+    assert.match(init.body.toString("ascii"), /Hello Sample Recipient/);
+    for (const { filename, content } of acceptanceAttachments) {
+      assert.ok(init.body.includes(filename));
+      assert.ok(init.body.includes(Buffer.from(content).toString("base64")));
+    }
     return Response.json({ id: "synthetic-live-acceptance" });
   });
   let next = Promise.resolve();
@@ -163,6 +194,7 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
     gmailWriter: writer,
     deliverySecret: secret,
     deliveryLive: live,
+    attachmentStorage: { get: async (path) => objects.get(path) },
     logger,
     verifyUser: async (token) => {
       const userId = token.split(".")[1];

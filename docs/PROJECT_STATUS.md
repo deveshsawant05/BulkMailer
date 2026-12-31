@@ -10,9 +10,9 @@ BulkMailer is a pre-release app for preparing personalized email campaigns. The 
 | Recipients and personalization | Phase 7 development acceptance is complete for owned contacts, lists, tags, custom fields, CSV workflows and independent draft workbooks. Development Supabase records migration `20261229000700`. [Phase 7 evidence](phases/phase-7-completion.md) |
 | Templates and campaign drafts | Phase 6 development acceptance is complete. The development database has the Phase 6 migration. [Phase 6 evidence](phases/phase-6-completion.md) |
 | Sign-in and Gmail connection | Phase 3 implements email registration, password sign-in, Google PKCE, link-based signup verification and recovery, and local/global logout. Phase 5 implements separate Gmail sender authorization, verification and owned connection management. Follow the [security register](SECURITY_FINDINGS.md) for hosted verification and release gaps. |
-| Analytics and delivery | Development delivery and progress are implemented. Hosted and live acceptance remain open. Scheduling and full analytics remain pending. |
+| Analytics and delivery | Phase 10 development acceptance is complete, including hosted recovery and controlled Gmail delivery. Scheduling and full analytics remain pending. |
 | Engineering foundation | Phase 1 local implementation complete. Hosted CI verification is pending. |
-| Backend | Express is the sole business persistence authority. Development uses versioned migrations through Phase 9 and two verified, restricted runtime logins. [Phase 4 evidence](phases/phase-4-completion.md) |
+| Backend | Express is the sole business persistence authority. Development uses versioned migrations through Phase 10 and two verified, restricted runtime logins. [Phase 4 evidence](phases/phase-4-completion.md) |
 | Workers | Separate local BullMQ worker with EC2 Redis over SSM. [Redis setup](DELIVERY_REDIS.md) |
 
 The owner must verify the real Supabase key class, configure the local environment privately, and arrange authorized hosted verification. Before approving any push, review Vercel's production-branch linkage and automatic deployment settings. A future approved deployment will use `frontend/` as its root and keep the authorized callback URLs. The release blockers in the security register take priority over public deployment.
@@ -47,4 +47,4 @@ Phase 5 is complete for development. It adds send-only Gmail sender management, 
 
 Campaign sending remains paused by default. [Phase 10 progress](phases/phase-10-progress.md)
 
-Phase 10 development delivery is behind opt-in configuration. The existing EC2 instance hosts Redis. Apply the Phase 10 migration with development administrator access before enabling the delivery runtime against hosted Supabase. Controlled Gmail acceptance requires the owner's exact approval. [Phase 10 status](phases/phase-10-progress.md)
+Phase 10 development delivery is behind opt-in configuration. The existing EC2 instance hosts Redis. Hosted development records migration `20261229001000`. Gmail accepted the single owner-approved submission and PostgreSQL recorded acceptance. The owner confirmed both received copies, personalization, attachment contents and recipient-visible BCC privacy. Hosted GitHub Actions execution stays pending until the approved CI/CD phase. [Phase 10 acceptance](phases/phase-10-completion.md)
