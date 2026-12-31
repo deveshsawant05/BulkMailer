@@ -24,3 +24,7 @@ Phase 5 retires frontend Google credential handling and the temporary bridge. It
 ## Delivery follow-up
 
 Phase 11 retains scheduling, retry rules, provider-directed waits and release verification of the local quota and operator reconciliation changes. Before production, verify sustained AOF rewrite behavior at the target EC2 memory budget and the production network and credentials. [Phase 11 progress](phases/phase-11-progress.md) · [EC2 runbook](DELIVERY_REDIS.md)
+
+## Phase 11 release follow-up
+
+Verify the Google Cloud project's case-specific API quota configuration before wider sending. Phase 11 retains conservative application limits and captures platform email notification intent. Platform email delivery and monitored attachment and notification maintenance need production infrastructure. [Phase 11 evidence](phases/phase-11-progress.md)

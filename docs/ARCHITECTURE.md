@@ -81,3 +81,7 @@ Express validates saved data through one owner-scoped review endpoint. It evalua
 ## Phase 10 delivery
 
 PostgreSQL stores executions, intended messages, envelope addresses, publication deadlines, execution claims and attempts. Launch commits the intended work and the composition lock together. Express publishes pending identifiers to EC2 Redis in small batches and rechecks due work after queue loss. An expired pre-submission claim returns to pending. An expired submission becomes uncertain. Express alone performs authorization, personalization, S3 retrieval, MIME construction and Gmail operations. [EC2 Redis](DELIVERY_REDIS.md)
+
+## Delivery scheduling and operational state
+
+The three independent npm applications remain `frontend/`, `backend/` and `worker/`. Express extends the existing publisher to reconcile scheduled starts, mailbox ownership, quota and retry eligibility, and terminal campaign state. PostgreSQL is authoritative. Redis runs on the existing Sydney EC2 host. The worker consumes opaque identifiers using the authenticated internal Express API and its scoped Redis connection. [Delivery and recovery](phases/phase-11-progress.md)

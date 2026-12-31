@@ -11,6 +11,14 @@ import { senderNotice } from "@/lib/gmail/sender-bff";
 const senderSchema = z.object({
   id: z.uuid(),
   gmail_email: z.string(),
+  capacity: z
+    .object({
+      limit: z.number(),
+      recorded: z.number(),
+      reserved: z.number(),
+      remaining: z.number(),
+    })
+    .nullish(),
   display_name: z.string().nullable(),
   status: z.enum(["verification_pending", "connected", "reconnect_required", "disconnected"]),
 });
@@ -62,6 +70,14 @@ function SenderRow({ sender }: { sender: Sender }) {
             <Mail className="size-4" aria-hidden />
           </span>
           <p className="break-all text-sm font-medium">{sender.gmail_email}</p>
+          {sender.capacity && (
+            <p className="text-xs text-muted-foreground">
+              Estimated {sender.capacity.remaining} of {sender.capacity.limit} messages remain.
+              BulkMailer recorded {sender.capacity.recorded} and reserved {sender.capacity.reserved}
+              . Gmail activity outside BulkMailer and incomplete historical records may affect this
+              estimate.
+            </p>
+          )}
           <Badge variant={sender.status === "connected" ? "secondary" : "outline"}>
             {labels[sender.status]}
           </Badge>

@@ -64,13 +64,15 @@ export default async function CampaignDetailsPage({ params, searchParams }) {
               <h1 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {campaign.name}
               </h1>
-              <Badge
-                variant="outline"
-                className={`shrink-0 text-[10px] font-bold uppercase tracking-wider ${statusStyles[status] ?? ""}`}
-              >
-                {status}
-              </Badge>
-              <DuplicateCampaignForm campaignId={campaign.id} />
+              {!delivery && (
+                <Badge
+                  variant="outline"
+                  className={`shrink-0 text-[10px] font-bold uppercase tracking-wider ${statusStyles[status] ?? ""}`}
+                >
+                  {status}
+                </Badge>
+              )}
+              {!delivery && <DuplicateCampaignForm campaignId={campaign.id} />}
             </>
           )}
         </div>
@@ -107,7 +109,11 @@ export default async function CampaignDetailsPage({ params, searchParams }) {
                   saveFailed={save === "failed"}
                 />
               ) : delivery ? (
-                <CampaignDelivery id={campaign.id} initial={delivery} />
+                <CampaignDelivery
+                  key={`${delivery.state}-${delivery.lifecycle?.state}-${delivery.lifecycle?.archivedAt}`}
+                  id={campaign.id}
+                  initial={delivery}
+                />
               ) : (
                 <>
                   <CampaignTemplate campaign={campaign} choices={[]} />

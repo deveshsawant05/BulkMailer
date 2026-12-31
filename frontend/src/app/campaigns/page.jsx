@@ -32,8 +32,9 @@ const statusStyles = {
 };
 
 export default async function CampaignsPage({ searchParams }) {
-  const result = await getCampaigns();
   const params = await searchParams;
+  const archived = params.archived === "true";
+  const result = await getCampaigns(archived);
   const search = typeof params.q === "string" ? params.q.slice(0, 200) : "";
   const statusFilter = typeof params.status === "string" ? params.status : "";
   const sort = typeof params.sort === "string" ? params.sort : "";
@@ -52,7 +53,17 @@ export default async function CampaignsPage({ searchParams }) {
         <div className="max-w-7xl mx-auto px-3 py-4 sm:px-6">
           <header className="mb-4 flex flex-wrap items-center gap-3">
             <SidebarTrigger className="md:hidden" aria-label="Open navigation" />
-            <h1 className="text-lg font-semibold">Campaigns</h1>
+            <h1 className="text-lg font-semibold">
+              {archived ? "Archived campaigns" : "Campaigns"}
+            </h1>
+            <Button asChild variant="outline" size="sm">
+              <Link href={archived ? "/campaigns" : "/campaigns?archived=true"}>
+                {archived ? "Campaigns" : "Archive"}
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/notifications">Notifications</Link>
+            </Button>
             <Button asChild size="sm">
               <Link href="/campaigns/create">
                 <Plus className="size-4" /> New campaign
@@ -60,6 +71,7 @@ export default async function CampaignsPage({ searchParams }) {
             </Button>
           </header>
           <form className="mb-4 flex flex-wrap items-end gap-3">
+            {archived && <input type="hidden" name="archived" value="true" />}
             <label className="grid gap-1 text-xs font-semibold">
               Search campaigns
               <input

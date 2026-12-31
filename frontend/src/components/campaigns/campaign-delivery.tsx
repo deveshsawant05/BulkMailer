@@ -1,8 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import {
   getDeliveryProgress,
+  getCampaignDeliverySettings,
+  changeCampaignDelivery,
+  createRecoveryDraft,
   launchCampaign,
   launchCampaignTest,
   previewCampaignTest,
@@ -22,6 +26,25 @@ export function CampaignLaunch({
 }) {
   const [error, action, pending] = useActionState(launchCampaign.bind(null, id), "");
   const controlled = review.deliveryMode === "controlled";
+  const [accountZone, setAccountZone] = useState<string>();
+  const [overrideZone, setOverrideZone] = useState<string>();
+  const [capacity, setCapacity] =
+    useState<Awaited<ReturnType<typeof getCampaignDeliverySettings>>["capacity"]>();
+  useEffect(() => {
+    let current = true;
+    getCampaignDeliverySettings(id)
+      .then((settings) => {
+        if (!current) return;
+        setAccountZone(settings.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+        setCapacity(settings.capacity);
+      })
+      .catch(() => {
+        if (current) setAccountZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      });
+    return () => {
+      current = false;
+    };
+  }, [id]);
   return (
     <form action={action} className="mt-3 grid justify-items-start gap-2 border-t pt-3">
       <input type="hidden" name="evidence" value={review.evidence} />
@@ -54,12 +77,72 @@ export function CampaignLaunch({
             : "This locks the draft and simulates delivery."}
         </span>
       </label>
-      <button type="submit" className="recipient-primary" disabled={disabled || pending}>
+      {capacity && (
+        <p className="text-xs text-muted-foreground">
+          Estimated mailbox capacity {capacity.remaining} of {capacity.limit} messages. BulkMailer
+          recorded {capacity.recorded} and reserved {capacity.reserved} in the last 24 hours.
+          Historical records may be incomplete. Activity outside BulkMailer is unavailable.
+        </p>
+      )}
+      {!controlled && (
+        <details className="w-full rounded-md border bg-sky-500/5 p-2 text-xs">
+          <summary className="cursor-pointer font-medium">Schedule for later</summary>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            <label className="grid min-w-0 gap-1">
+              Local date and time
+              <input
+                type="datetime-local"
+                name="localTime"
+                className="min-w-0 rounded-md border bg-background px-2 py-1.5"
+              />
+            </label>
+            <label className="grid min-w-0 gap-1">
+              IANA time zone
+              <input
+                name="timeZone"
+                maxLength={100}
+                value={overrideZone ?? accountZone ?? "UTC"}
+                onChange={(event) => setOverrideZone(event.target.value)}
+                className="min-w-0 rounded-md border bg-background px-2 py-1.5"
+              />
+            </label>
+            <label className="grid min-w-0 gap-1">
+              If the time occurs twice
+              <select
+                name="occurrence"
+                className="min-w-0 rounded-md border bg-background px-2 py-1.5"
+              >
+                <option value="">Ask me to choose</option>
+                <option value="earlier">Earlier occurrence</option>
+                <option value="later">Later occurrence</option>
+              </select>
+            </label>
+          </div>
+          <Button
+            type="submit"
+            name="timing"
+            value="scheduled"
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            disabled={disabled || pending}
+          >
+            Schedule simulation
+          </Button>
+        </details>
+      )}
+      <button
+        type="submit"
+        name="timing"
+        value="now"
+        className="recipient-primary"
+        disabled={disabled || pending}
+      >
         {pending
           ? "Launching…"
           : controlled
             ? "Submit approved Gmail message"
-            : "Launch simulation"}
+            : "Send now (simulation)"}
       </button>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -74,6 +157,8 @@ const labels: Record<string, string> = {
   failed: "Confirmed failure",
   uncertain: "Uncertain outcome",
   blocked: "Blocked",
+  retry_wait: "Waiting for retry",
+  cancelled: "Cancelled before submission",
 };
 
 const tones: Record<string, string> = {
@@ -94,6 +179,40 @@ export function CampaignDelivery({ id, initial }: { id: string; initial: Progres
   const [pages, setPages] = useState([-1]);
   const [error, setError] = useState(false);
   const cursor = pages.at(-1) ?? -1;
+  const [actionError, lifecycleAction, actionPending] = useActionState(
+    changeCampaignDelivery.bind(null, id),
+    "",
+  );
+  const [recoveryError, recoveryAction, recoveryPending] = useActionState(
+    createRecoveryDraft.bind(null, id),
+    "",
+  );
+  const lifecycle = progress.lifecycle;
+  const canRecover =
+    !["pending", "processing", "submitting", "retry_wait"].some(
+      (state) => progress.counts[state],
+    ) && ["failed", "blocked", "cancelled"].some((state) => progress.counts[state]);
+  const status = lifecycle?.archivedAt
+    ? "Archived"
+    : lifecycle?.stopping
+      ? "Stopping"
+      : lifecycle?.state === "cancelled"
+        ? "Cancelled"
+        : progress.state === "finished"
+          ? "Finished"
+          : lifecycle?.state === "paused"
+            ? "Paused"
+            : lifecycle?.state === "reconnect"
+              ? "Reconnect required"
+              : lifecycle?.state === "missed"
+                ? "Missed start"
+                : progress.waitingForQuota
+                  ? "Quota waiting"
+                  : progress.waitingForProvider
+                    ? "Provider waiting"
+                    : lifecycle?.timeZone && !lifecycle.firstAuthorizedAt
+                      ? "Scheduled"
+                      : "Active";
 
   useEffect(() => {
     let stopped = false;
@@ -121,8 +240,117 @@ export function CampaignDelivery({ id, initial }: { id: string; initial: Progres
         <h2 id="delivery-title" className="text-sm font-semibold">
           {progress.mode === "controlled" ? "Gmail acceptance" : "Delivery simulation"}
         </h2>
-        <Badge variant="outline">{progress.state === "active" ? "Active" : "Finished"}</Badge>
+        <Badge variant="outline">{status}</Badge>
       </header>
+      {lifecycle && (
+        <div className="space-y-2 text-xs">
+          {lifecycle.timeZone && (
+            <p>
+              Scheduled for{" "}
+              {new Intl.DateTimeFormat(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: lifecycle.timeZone,
+              }).format(new Date(lifecycle.eligibleAt))}{" "}
+              ({lifecycle.timeZone})
+            </p>
+          )}
+          {status === "Quota waiting" && lifecycle.quotaWaitUntil && (
+            <p>
+              Capacity will be checked again after{" "}
+              {new Date(lifecycle.quotaWaitUntil).toLocaleString()}.
+            </p>
+          )}
+          {status === "Missed start" && <p>Return to draft to review and confirm a new start.</p>}
+          {status === "Reconnect required" && (
+            <p>
+              <Link href="/settings" className="underline">
+                Reconnect the Gmail sender
+              </Link>
+              , then resume this campaign.
+            </p>
+          )}
+          <form action={lifecycleAction} className="flex flex-wrap items-center gap-2">
+            {progress.state === "active" && lifecycle.state === "ready" && (
+              <Button
+                size="sm"
+                variant="outline"
+                name="action"
+                value="pause"
+                disabled={actionPending}
+              >
+                Pause
+              </Button>
+            )}
+            {progress.state === "active" &&
+              ["paused", "reconnect"].includes(lifecycle.state) &&
+              !lifecycle.stopping && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  name="action"
+                  value="resume"
+                  disabled={actionPending}
+                >
+                  Resume
+                </Button>
+              )}
+            {progress.state === "active" && lifecycle.state !== "cancelled" && (
+              <details className="rounded-md border bg-background p-2">
+                <summary className="cursor-pointer font-medium">Stop campaign</summary>
+                <label className="mt-2 flex gap-2">
+                  <input type="checkbox" name="confirmed" /> Stop future submissions. In-flight
+                  emails can still be accepted.
+                </label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    name="action"
+                    value="cancel"
+                    disabled={actionPending}
+                  >
+                    Cancel campaign
+                  </Button>
+                  {lifecycle.timeZone && !lifecycle.firstAuthorizedAt && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      name="action"
+                      value="draft"
+                      disabled={actionPending}
+                    >
+                      Return to draft
+                    </Button>
+                  )}
+                </div>
+              </details>
+            )}
+            {progress.state === "finished" && !lifecycle.archivedAt && (
+              <Button
+                size="sm"
+                variant="outline"
+                name="action"
+                value="archive"
+                disabled={actionPending}
+              >
+                Archive
+              </Button>
+            )}
+          </form>
+          {canRecover && (
+            <form action={recoveryAction} className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" disabled={recoveryPending}>
+                Create recovery draft
+              </Button>
+              <span>
+                Review eligible recipients and replace required attachments before sending.
+              </span>
+            </form>
+          )}
+          {(actionError || recoveryError) && <p role="alert">{actionError || recoveryError}</p>}
+        </div>
+      )}
       <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
         <div className="rounded border bg-background p-2">
           <dt>Intended messages</dt>
@@ -130,14 +358,16 @@ export function CampaignDelivery({ id, initial }: { id: string; initial: Progres
             {Object.values(progress.counts).reduce((sum, count) => sum + count, 0)}
           </dd>
         </div>
-        {Object.entries(labels).map(([state, label]) => (
-          <div key={state} className={`rounded border p-2 ${tones[state] ?? ""}`}>
-            <dt>
-              {state === "accepted" && progress.mode === "controlled" ? "Gmail accepted" : label}
-            </dt>
-            <dd className="text-lg font-semibold">{progress.counts[state] ?? 0}</dd>
-          </div>
-        ))}
+        {Object.entries(labels)
+          .filter(([state]) => progress.counts[state])
+          .map(([state, label]) => (
+            <div key={state} className={`rounded border p-2 ${tones[state] ?? ""}`}>
+              <dt>
+                {state === "accepted" && progress.mode === "controlled" ? "Gmail accepted" : label}
+              </dt>
+              <dd className="text-lg font-semibold">{progress.counts[state] ?? 0}</dd>
+            </div>
+          ))}
       </dl>
       <label className="grid max-w-sm gap-1 text-xs font-medium">
         Search recipients

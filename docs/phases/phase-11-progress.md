@@ -1,6 +1,6 @@
-# Phase 11 development checkpoint
+# Phase 11 scheduling, quota and reliability
 
-Phase 11 is in progress. The forward migrations in this checkpoint have been exercised on disposable PostgreSQL 17. Hosted development remains at the Phase 10 checkpoint.
+Hosted development records forward migrations `20261229001100` through `20261229001104`. The authorized SQL Editor verified the Phase 10 ledger, applied the five migrations in one transaction, rechecked owner Auth, campaign, recipient and attachment counts, recorded the executed statements and reloaded PostgREST.
 
 ## Quota accounting
 
@@ -12,16 +12,35 @@ The fallback policy caps messages at 500, charges every envelope address as exte
 
 Google documents 500 personal Gmail messages, 500 trial and 2,000 eligible paid Workspace messages, and separate API request budgets and recipient limits. Native mail merge has separate limits. The actual Google Cloud project quota configuration remains unverified. [Personal limits](https://support.google.com/mail/answer/22839) · [Workspace limits](https://knowledge.workspace.google.com/admin/gmail/gmail-sending-limits-in-google-workspace) · [API quotas](https://developers.google.com/workspace/gmail/api/guides/quotas)
 
-The existing publisher and claim routine exclude a quota-waiting execution until the first recorded charge can expire. Capacity is then rechecked before the next submission. The stored check time can precede actual eligibility if several charges need to expire. An ambiguous HTTP 429 is held as uncertain. Provider-directed wait handling and bounded safe retries remain open. [Gmail errors](https://developers.google.com/workspace/gmail/api/guides/handle-errors)
+The publisher and claim routine defer quota-waiting work until enough recorded message, address and unique-address charges could expire for the complete envelope. PostgreSQL rechecks current eligibility at submission. The estimate changes with new reservations and provider restrictions. [Gmail errors](https://developers.google.com/workspace/gmail/api/guides/handle-errors)
 
 ## Operator reconciliation
 
 The database operator can call `private.reconcile_delivery(message_id, outcome, provider_id, evidence_reference)` for an uncertain campaign or test attempt after establishing confirmed provider acceptance or non-submission. Acceptance requires the provider message ID. A confirmed non-submission uses outcome `failed` and a null provider ID. Supply a verifiable case reference without copying sensitive contents into the audit table. Application, API and worker roles lack execute permission. The routine records the operator role, evidence, outcome and time atomically. It never queues a new attempt. An acknowledgement without evidence leaves the outcome uncertain. The publisher releases an execution when all outcomes are terminal.
 
-## Verification and remaining scope
+## Scheduling and lifecycle
 
-- PASS on disposable PostgreSQL 17 for quota boundary expiry, a complete To/CC reservation against prior controlled To/BCC and test usage, rejection of stale claims during quota wait, and audited reconciliation without replay. The existing regression also covered shared mailbox exclusion across owners, duplicate claims, suppression and lost outcome writes.
-- PASS for 33 backend tests, compilation, lint and formatting. All provider responses were synthetic.
-- BLOCKED for the EC2 integration rerun. The SSM tunnel was closed and the authorized AWS CLI profile reported an expired session.
-- UNVERIFIED for hosted migrations, authenticated and anonymous PostgREST denial, Google Cloud project quotas, and signed-in desktop/mobile Phase 11 acceptance.
-- OPEN for scheduling and DST, due ordering and grace handling, capacity and lifecycle UI, pause/resume/cancel, reconnect UX, safe retries, provider-directed waits, recovery drafts, archive, notifications, and attachment retention integration.
+Express resolves the one-time local date and time to UTC and retains the selected IANA zone. The wizard uses the account preference, detected browser zone, or UTC. Duplicate local times require an explicit earlier or later choice. Nonexistent and past times require a different selection. The configurable 15-minute grace period applies through the first durable submission authorization. Owners can return a missed schedule to draft and explicitly confirm again. Started campaigns continue beyond the original grace window.
+
+PostgreSQL orders eligible executions by due time, durable acceptance order and ID, with priority for existing quota waits. Express publishes bounded batches of opaque job IDs. Restarts and queue loss leave PostgreSQL's schedule, retry and submission records available for the next publisher pass. Pause and cancel serialize with submission authorization. Authorized submissions settle while the campaign is stopping. Reconnection requires the same mailbox and deliberate resume.
+
+Returning an unstarted schedule to draft invalidates its previous execution and message IDs. Recovery creates an independent draft for eligible confirmed-failed or definitely unsubmitted recipients, filters known suppression across the envelope, and records required attachment replacements. Archive moves the campaign out of the main list and retains the history.
+
+## Provider waits, notifications and retention
+
+Recognized structured Gmail HTTP 403 request-rate rejections can retry in synthetic development execution. The defaults allow three total attempts with one- and five-minute delays. A longer valid Retry-After also applies to the shared mailbox. Uncertain submissions remain ineligible for replay after quota expiry. The controlled live approval remains limited to one submission.
+
+In-app notifications cover campaign completion and cancellation, significant quota waits, missed starts, reconnect, repeated failures, uncertainty and attachment expiry within one day. Notifications deduplicate by execution and category, retain ordinary records for 90 days and support read, unread, mark all as read and relevant links. Category preferences record email intent. Completion email is opt-in. Sender reconnect, missed-start and uncertain-outcome email intent default to on. Platform email delivery remains pending.
+
+Attachment cleanup protects scheduled, active, quota-waiting, retry-waiting and paused campaigns and unresolved operations, including active test attachment references. The existing post-terminal retention periods apply when eligible. Cleanup preserves historical attachment metadata. Production maintenance scheduling remains Phase 12 work.
+
+## Development acceptance
+
+| Area | Result |
+| --- | --- |
+| Hosted schema and security | PASS. The development ledger records all five Phase 11 migrations. Both restricted PostgreSQL logins passed hostname- and CA-verified TLS 1.3. Two confirmed synthetic Auth users on one mailbox verified owner-scoped lifecycle and progress, a concurrent quota reservation race, due publication, pause and cancellation, Gmail credential separation, operator-only reconciliation and preservation of the no-replay boundary. Anonymous and authenticated PostgREST requests to application objects were denied. The initial timing-sensitive fixture check was rerun after eligibility and publication leases settled. The audited result was verified before removing the generated rows and both Auth users. |
+| PostgreSQL 17 and EC2 Redis | PASS. The separate root-level compiled worker ran the isolated queue over the existing SSM tunnel with a disposable PostgreSQL 17 database. The six checks exercised quota continuation, uncertain outcomes, attachment maintenance, queue loss, publisher restart, interrupted Redis connections, due scheduling, stale work during pause, longer provider waits and safe retry after worker restart. The bounded three-attempt and five-minute second-delay cases also passed in the offline delivery probe. |
+| Signed-in Chromium | PASS at 1440 and 390 px using synthetic Auth and API fixtures with the rendered Next.js application. Scheduling, estimated capacity, pause, resume, cancel, searchable progress and marking notifications read passed. The delivery detail uses a single authoritative status badge. The schedule panel stacks labelled controls on mobile, and the notifications list keeps its actions in view. Screenshots are in `frontend/.test-work/phase-11/`. |
+| Package regression | PASS for production builds, type checks, backend lint and formatting, worker lint and formatting, Phase 11 frontend formatting, 35 backend tests, two worker tests, 17 frontend unit tests, seven frontend integration tests, 19 cross-service checks and 14 compilation-security checks. The broader cross-service run skipped two unchanged optional disposable database probes for images and recipients. Full frontend formatting still flags eight pre-existing owner files. Frontend lint passes with the existing capture configuration warning. |
+| Release tooling | PASS for the three dependency audits, four workflow files under actionlint, staged Gitleaks and Git diff checks. GitHub-hosted CI remains pending. |
+| Provider and production limits | Google Cloud project-specific API quotas remain UNVERIFIED. Conservative application limits remain in place. Hosted runs used synthetic submissions and reused Phase 10's live Gmail evidence. Platform notification email, automated production maintenance, production OAuth and public activation remain release work. |

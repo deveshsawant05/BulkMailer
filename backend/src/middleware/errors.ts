@@ -21,9 +21,17 @@ const apiErrors = {
     message: "Campaign settings changed in another tab. Reload before saving.",
   },
   REVIEW_STALE: { status: 409, message: "Campaign data changed. Validate the draft again." },
+  SCHEDULE_AMBIGUOUS: {
+    status: 400,
+    message: "Choose the earlier or later occurrence of this local time.",
+  },
+  SCHEDULE_NONEXISTENT: {
+    status: 400,
+    message: "This local time does not exist. Choose another time.",
+  },
   DELIVERY_CONFLICT: {
     status: 409,
-    message: "The sender is unavailable or already running a campaign.",
+    message: "The sender or campaign state changed. Reload and check current eligibility.",
   },
   INVALID_RECIPIENT: {
     status: 400,

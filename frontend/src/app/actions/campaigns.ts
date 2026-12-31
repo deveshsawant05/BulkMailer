@@ -113,9 +113,12 @@ export async function duplicateCampaign(id: string, _state: { error: string }) {
   redirect(destination);
 }
 
-export async function getCampaigns() {
+export async function getCampaigns(archived = false) {
   try {
-    const data = await businessRequest(persistenceResult.campaigns, "campaigns");
+    const data = await businessRequest(
+      persistenceResult.campaigns,
+      archived ? "campaigns?archived=true" : "campaigns",
+    );
     return { success: true, data };
   } catch (error) {
     return {

@@ -45,3 +45,7 @@ The upload reservation holds a transaction-scoped lock keyed by account while me
 ## Phase 10 delivery migration
 
 Migration `20261229001000` adds four private delivery tables and a private usage view. A partial unique index protects the shared mailbox across accounts. Each intended message gets at most one submission authorization. Usage distinguishes message and envelope-address counts, test sends, sender verifications and synthetic activity. Runtime roles have scoped routine privileges and browser roles have no direct access. [Phase 10 evidence](phases/phase-10-progress.md)
+
+## Phase 11 delivery scheduling and history
+
+Hosted development records `20261229001100` through `20261229001104`. Private delivery executions store UTC eligibility, the IANA zone, initial grace deadline, durable acceptance order and mailbox slot. Private message records retain provider authorization and retry eligibility. Connections to the same mailbox use the shared rolling ledger and provider-wait timestamp. Restricted runtime roles execute purpose-specific functions. [Delivery behavior](phases/phase-11-progress.md)

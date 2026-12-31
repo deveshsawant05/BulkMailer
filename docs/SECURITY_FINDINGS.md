@@ -54,3 +54,7 @@ Express applies verified identity and RLS to preparation settings, suppression, 
 ## Phase 10 delivery
 
 The worker uses a dedicated service credential and development marker. PostgreSQL owns submission authorization. An ambiguous provider result stays uncertain, and the runtime never automatically resubmits it. The live gate binds one durable allowance to the approved campaign, sender, exact destinations, rendered personalized body, and two fixed synthetic attachments whose bytes Express verifies. Hosted migration, role separation, anonymous and authenticated PostgREST denial, and durable Gmail acceptance passed. The owner confirmed recipient-visible BCC privacy. [Phase 10 evidence](phases/phase-10-completion.md)
+
+## Phase 11 delivery boundaries
+
+Lifecycle mutations are owner-scoped. A transaction gate serializes pause, cancel and provider authorization. The mailbox row lock protects quota and provider waits across connections. A withdrawn schedule's old execution stays incapable of submission. Recovery excludes accepted and uncertain messages and checks owner suppression. Google Cloud project-specific API limits, production OAuth, malware screening and public activation remain release requirements. [Phase 11 verification](phases/phase-11-progress.md)

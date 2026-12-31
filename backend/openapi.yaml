@@ -1215,7 +1215,7 @@ paths:
   /api/v1/campaigns/{id}/launch:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
-      summary: Confirm and atomically launch a development campaign
+      summary: Confirm immediate or one-time scheduled development delivery
       security: [{ SupabaseBearer: [] }]
       requestBody:
         required: true
@@ -1232,12 +1232,132 @@ paths:
                 addresses: { type: integer, minimum: 1 }
                 acknowledged: { const: true }
                 mode: { enum: [synthetic, controlled] }
+                schedule:
+                  type: object
+                  additionalProperties: false
+                  required: [localTime]
+                  properties:
+                    localTime: { type: string, example: "2030-09-04T09:30" }
+                    timeZone:
+                      {
+                        type: string,
+                        description: "IANA zone. Defaults to the account preference or UTC.",
+                      }
+                    occurrence:
+                      {
+                        enum: [earlier, later],
+                        description: "Required for duplicated local times.",
+                      }
       responses:
         "200": { description: "Durably queued campaign ID and execution mode in data." }
+        "400":
+          { description: "Invalid or past schedule, SCHEDULE_AMBIGUOUS, or SCHEDULE_NONEXISTENT." }
         "409":
           {
             description: "Review changed, the campaign was launched, or the mailbox is unavailable.",
           }
+  /api/v1/campaigns/{id}/delivery-time-zone:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      summary: Read the account time zone and selected mailbox's aggregate capacity
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200":
+          description: Time zone preference and aggregate BulkMailer estimate
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [timeZone, capacity]
+                    properties:
+                      timeZone: { type: [string, "null"] }
+                      capacity:
+                        type: [object, "null"]
+                        required: [limit, recorded, reserved, remaining]
+                        properties:
+                          limit: { type: integer }
+                          recorded: { type: integer }
+                          reserved: { type: integer }
+                          remaining: { type: integer }
+        "404": { description: "No owned campaign." }
+  /api/v1/campaigns/{id}/delivery-lifecycle:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      summary: Apply an owner-authorized campaign lifecycle change
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { enum: [pause, resume, cancel, draft, archive] }
+      responses:
+        "200": { description: "Campaign ID in data." }
+        "404": { description: "No owned campaign." }
+        "409": { description: "The current delivery state cannot perform this action." }
+  /api/v1/campaigns/{id}/recovery-draft:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      summary: Create an independent draft with eligible definitely unsubmitted recipients
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: "Recovery draft ID in data." }
+        "404": { description: "No owned campaign." }
+        "409": { description: "No eligible recipient set is available for recovery." }
+  /api/v1/delivery-notifications:
+    get:
+      summary: List up to 100 recent owned delivery notifications and unread count
+      security: [{ SupabaseBearer: [] }]
+      responses:
+        "200": { description: "Email preferences, unread count and notifications in data." }
+    post:
+      summary: Change notification read state or a category email preference
+      security: [{ SupabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, id]
+                  properties:
+                    action: { enum: [read, unread] }
+                    id: { type: string, format: uuid }
+                - type: object
+                  additionalProperties: false
+                  required: [action]
+                  properties:
+                    action: { const: readAll }
+                - type: object
+                  additionalProperties: false
+                  required: [action, category, enabled]
+                  properties:
+                    action: { const: email }
+                    category:
+                      enum:
+                        [
+                          campaign_finished,
+                          campaign_cancelled,
+                          quota_wait,
+                          sender_reconnect,
+                          missed_start,
+                          repeated_failures,
+                          uncertain_outcome,
+                          attachment_expiry,
+                        ]
+                    enabled: { type: boolean }
+      responses:
+        "200": { description: "Update acknowledgement in data." }
   /api/v1/campaigns/{id}/test-delivery:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -1288,7 +1408,7 @@ paths:
       responses:
         "200":
           {
-            description: "Execution mode, state, counts and up to 50 matching primary recipients ordered by row position in data.",
+            description: "Execution mode, state, lifecycle, counts and up to 50 matching primary recipients ordered by row position in data.",
           }
         "404": { description: "No owned delivery execution." }
   /api/v1/internal/delivery/{id}:

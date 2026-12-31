@@ -26,6 +26,7 @@ export function createApp({
   attachmentStorage,
   deliverySecret,
   deliveryLive,
+  deliverySyntheticRequest,
 }: {
   verifyUser: VerifyUser;
   logger?: Logger;
@@ -36,6 +37,7 @@ export function createApp({
   attachmentStorage?: AttachmentStorage;
   deliverySecret?: string;
   deliveryLive?: LiveApproval;
+  deliverySyntheticRequest?: typeof fetch;
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -53,6 +55,7 @@ export function createApp({
       writer: gmailWriter,
       secret: deliverySecret,
       live: deliveryLive,
+      syntheticRequest: deliverySyntheticRequest,
       storage: attachmentStorage,
       logger,
     });

@@ -160,18 +160,76 @@ test.beforeAll(async () => {
         }),
       );
     }
+    if (
+      deliveryFixture &&
+      path.pathname === "/api/v1/campaigns/" + senderId + "/delivery-time-zone"
+    ) {
+      return res.end(
+        JSON.stringify({
+          data: {
+            timeZone: "America/New_York",
+            capacity: { limit: 500, recorded: 8, reserved: 2, remaining: 490 },
+          },
+        }),
+      );
+    }
+    if (
+      deliveryFixture &&
+      path.pathname === "/api/v1/campaigns/" + senderId + "/delivery-lifecycle"
+    ) {
+      const { action } = await jsonBody(req);
+      deliveryFixture.lifecycle = { pause: "paused", resume: "ready", cancel: "cancelled" }[action];
+      return res.end(JSON.stringify({ data: { id: senderId } }));
+    }
+    if (deliveryFixture && path.pathname === "/api/v1/delivery-notifications") {
+      if (req.method === "POST") {
+        const input = await jsonBody(req);
+        if (input.action === "readAll") deliveryFixture.notificationRead = true;
+        return res.end(JSON.stringify({ data: { updated: true } }));
+      }
+      return res.end(
+        JSON.stringify({
+          data: {
+            emailPreferences: {},
+            unread: deliveryFixture.notificationRead ? 0 : 1,
+            items: [
+              {
+                id: copyId,
+                campaignId: senderId,
+                category: "missed_start",
+                createdAt: "2030-09-04T13:45:01Z",
+                read: Boolean(deliveryFixture.notificationRead),
+                emailIntent: "pending_infrastructure",
+              },
+            ],
+          },
+        }),
+      );
+    }
     if (deliveryFixture && path.pathname === "/api/v1/campaigns/" + senderId + "/delivery") {
       const q = path.searchParams.get("q") ?? "";
+      const cancelled = deliveryFixture.lifecycle === "cancelled";
+      const recipientState = cancelled ? "cancelled" : "pending";
       const rows = [
-        { position: 0, address: "person@example.test", state: "accepted" },
-        { position: 1, address: "blocked@example.test", state: "blocked" },
+        { position: 0, address: "person@example.test", state: recipientState },
+        { position: 1, address: "blocked@example.test", state: recipientState },
       ].filter(({ address }) => address.includes(q));
       return res.end(
         JSON.stringify({
           data: {
             mode: "synthetic",
-            state: "finished",
-            counts: { accepted: 1, blocked: 1 },
+            state: cancelled ? "finished" : "active",
+            lifecycle: {
+              state: deliveryFixture.lifecycle ?? "ready",
+              eligibleAt: "2030-09-04T13:30:00Z",
+              timeZone: "America/New_York",
+              firstAuthorizedAt: null,
+              quotaWaitUntil: null,
+              providerWaitUntil: null,
+              archivedAt: null,
+              stopping: false,
+            },
+            counts: { [recipientState]: 2 },
             rows,
           },
         }),
@@ -1234,7 +1292,7 @@ test("campaign simulation confirms counts and renders searchable delivery progre
     { id: randomUUID(), email: "blocked@example.test", included: true, values: { postal: "2000" } },
   ];
   try {
-    await mkdir(".test-work/phase-10", { recursive: true });
+    await mkdir(".test-work/phase-11", { recursive: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(origin + "/campaigns/" + senderId);
     const warning = page.getByRole("checkbox", { name: /I have reviewed this warning/ });
@@ -1259,18 +1317,22 @@ test("campaign simulation confirms counts and renders searchable delivery progre
       confirmed: true,
       attachments: false,
     });
-    const launch = page.getByRole("button", { name: "Launch simulation" });
+    const launch = page.getByRole("button", { name: "Send now (simulation)" });
     await expect(launch).toBeEnabled();
     await page
       .getByRole("checkbox", { name: /Confirm 2 messages to 4 envelope addresses/ })
       .check();
-    await page.screenshot({ path: ".test-work/phase-10/launch-desktop.png", fullPage: true });
+    await page.getByText("Schedule for later").click();
+    await expect(page.getByLabel("IANA time zone")).toHaveValue("America/New_York");
+    await expect(page.getByText(/Estimated mailbox capacity 490/)).toBeVisible();
+    await page.getByLabel("Local date and time").fill("2030-09-04T09:30");
+    await page.screenshot({ path: ".test-work/phase-11/launch-desktop.png", fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
-    await page.screenshot({ path: ".test-work/phase-10/launch-mobile.png", fullPage: true });
-    await launch.click();
+    await page.screenshot({ path: ".test-work/phase-11/launch-mobile.png", fullPage: true });
+    await page.getByRole("button", { name: "Schedule simulation" }).click();
     await expect(page.getByRole("heading", { name: "Delivery simulation" })).toBeVisible();
     expect(deliveryFixture.confirmation).toEqual({
       evidence: "a".repeat(64),
@@ -1279,14 +1341,39 @@ test("campaign simulation confirms counts and renders searchable delivery progre
       addresses: 4,
       acknowledged: true,
       mode: "synthetic",
+      schedule: { localTime: "2030-09-04T09:30", timeZone: "America/New_York" },
     });
+    await expect(page.getByText("Scheduled", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(page.getByText("Paused", { exact: true })).toBeVisible();
+    await page.screenshot({ path: ".test-work/phase-11/paused-mobile.png", fullPage: true });
+    await page.getByRole("button", { name: "Resume", exact: true }).click();
+    await expect(page.getByText("Scheduled", { exact: true })).toBeVisible();
+    await page.getByText("Stop campaign", { exact: true }).click();
+    await page.getByLabel(/Stop future submissions/).check();
+    await page.getByRole("button", { name: "Cancel campaign", exact: true }).click();
+    await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
     await expect(page.getByRole("cell", { name: "person@example.test" })).toBeVisible();
-    await page.screenshot({ path: ".test-work/phase-10/progress-mobile.png", fullPage: true });
+    await page.screenshot({ path: ".test-work/phase-11/progress-mobile.png", fullPage: true });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.screenshot({ path: ".test-work/phase-10/progress-desktop.png", fullPage: true });
+    await page.screenshot({ path: ".test-work/phase-11/progress-desktop.png", fullPage: true });
     await page.getByRole("searchbox", { name: "Search recipients" }).fill("blocked");
     await expect(page.getByRole("cell", { name: "person@example.test" })).toHaveCount(0);
     await expect(page.getByRole("cell", { name: "blocked@example.test" })).toBeVisible();
+    await page.goto(origin + "/notifications");
+    await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Scheduled start missed" })).toBeVisible();
+    await page.getByRole("button", { name: "Mark all as read" }).click();
+    await expect(page.getByText("0 unread", { exact: true })).toBeVisible();
+    await page.screenshot({
+      path: ".test-work/phase-11/notifications-desktop.png",
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    await page.screenshot({ path: ".test-work/phase-11/notifications-mobile.png", fullPage: true });
   } finally {
     deliveryFixture = null;
     preparation = prior.preparation;

@@ -18,7 +18,7 @@ import { campaignRecipientRoutes, legacyEmails } from "./campaign-recipients.ts"
 import { templateRoutes } from "./template-routes.ts";
 import { campaignAttachmentRoutes } from "./campaign-attachments.ts";
 import type { LiveApproval } from "../delivery/live-approval.ts";
-import { campaignDeliveryRoutes } from "../delivery/runtime.ts";
+import { campaignDeliveryManagementRoutes, campaignDeliveryRoutes } from "../delivery/runtime.ts";
 import type { AttachmentStorage } from "./attachment-storage.ts";
 
 const text = z.string().max(1024 * 1024);
@@ -83,6 +83,7 @@ export function dataRoutes(
     response.json({ data });
   };
 
+  campaignDeliveryManagementRoutes(router, route);
   if (deliveryEnabled) campaignDeliveryRoutes(router, route, deliveryLive);
   templateRoutes(router, route, parsePayload, imageStorage?.origin);
   contactRoutes(router, route, parsePayload);
@@ -120,7 +121,7 @@ export function dataRoutes(
       async (query, owner) =>
         (
           await query(
-            `select id, gmail_email, display_name, case when disconnected_at is not null
+            `select id, gmail_email, display_name, private.delivery_mailbox_capacity(id) as capacity, case when disconnected_at is not null
        then 'disconnected' else authorization_status end as status
        from public.gmail_connections where user_id = $1 order by gmail_email, id`,
             [owner],
@@ -168,14 +169,17 @@ export function dataRoutes(
   );
   router.get(
     "/campaigns",
-    route(
-      async (query, owner) =>
-        (
-          await query(`${campaignRead} where c.user_id = $1 order by c.updated_at desc, c.id`, [
-            owner,
-          ])
-        ).rows,
-    ),
+    route(async (query, owner, request) => {
+      const archived = checked(z.enum(["true", "false"]), request.query.archived ?? "false");
+      return (
+        await query(
+          `${campaignRead} where c.user_id = $1
+        and ((private.delivery_lifecycle(c.id)->>'archivedAt') is not null) = $2
+        order by c.updated_at desc, c.id`,
+          [owner, archived === "true"],
+        )
+      ).rows;
+    }),
   );
   router.get(
     "/campaigns/:id",
@@ -307,6 +311,11 @@ export function dataRoutes(
           ])
         ).rows,
       );
+      const { rows: lifecycle } = await query("select private.delivery_lifecycle($1) as state", [
+        sourceId,
+      ]);
+      if (z.object({ state: z.unknown() }).parse(lifecycle[0]).state)
+        throw new ApiError("DELIVERY_CONFLICT");
       const { rows } = await query(
         `insert into public.campaigns (
           user_id, name, description, template_id, gmail_connection_id, subject_template,

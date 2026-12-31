@@ -189,11 +189,26 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
     };
   }
   const writer = connection("bulkmailer_gmail_writer");
+  let retryFixtureRequests = 0;
   const app = createApp({
     database: connection("bulkmailer_app"),
     gmailWriter: writer,
     deliverySecret: secret,
     deliveryLive: live,
+    deliverySyntheticRequest: async (_url, init) => {
+      if (init.body.toString("ascii").includes("To: restart-retry@example.test")) {
+        retryFixtureRequests++;
+        if (retryFixtureRequests === 1) {
+          return Response.json(
+            {
+              error: { code: 403, errors: [{ reason: "rateLimitExceeded" }] },
+            },
+            { status: 403, headers: { "Retry-After": "600" } },
+          );
+        }
+      }
+      return Response.json({ id: "synthetic-acceptance" });
+    },
     attachmentStorage: { get: async (path) => objects.get(path) },
     logger,
     verifyUser: async (token) => {
@@ -208,6 +223,8 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
   let worker;
   let queue;
   let workerExit;
+  let startWorker;
+  let workerEnv;
   let proxy;
   const redisSockets = new Set();
   t.after(async () => {
@@ -358,10 +375,40 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
   assert.equal((await request(path + "/launch", owner, input)).status, 200);
   assert.equal((await request(path + "/launch", owner, input)).status, 409);
   const otherInput = await confirmation(otherCampaign, other, otherSender);
-  assert.equal(
-    (await request("campaigns/" + otherCampaign + "/launch", other, otherInput)).status,
-    409,
+  const otherPath = "campaigns/" + otherCampaign;
+  const scheduled = {
+    ...otherInput,
+    schedule: {
+      localTime: new Date(Date.now() + 7_200_000).toISOString().slice(0, 16),
+      timeZone: "UTC",
+    },
+  };
+  assert.equal((await request(otherPath + "/launch", other, scheduled)).status, 200);
+  const {
+    rows: [scheduledMessage],
+  } = await sql.query(
+    "select m.id from private.delivery_messages m join private.delivery_executions x on x.id=m.execution_id where x.campaign_id=$1",
+    [otherCampaign],
   );
+  assert.equal(
+    (await sql.query("select * from private.delivery_claim($1)", [scheduledMessage.id])).rows
+      .length,
+    0,
+  );
+  assert.equal(
+    (await request(otherPath + "/delivery-lifecycle", owner, { action: "draft" })).status,
+    404,
+  );
+  assert.equal(
+    (await request(otherPath + "/delivery-lifecycle", other, { action: "draft" })).status,
+    200,
+  );
+  assert.equal(
+    (await sql.query("select * from private.delivery_claim($1)", [scheduledMessage.id])).rows
+      .length,
+    0,
+  );
+  await sql.query("select private.delivery_publication_batch()");
   assert.equal((await request(path + "/delivery", other)).status, 404);
 
   await next;
@@ -470,12 +517,12 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
     [uncertain.id],
   );
   if (process.env.BULKMAILER_TEST_EC2_REDIS === "1") {
-    const env = {
+    const env = (workerEnv = {
       ...process.env,
       BULKMAILER_DELIVERY_MODE: "synthetic",
       BULKMAILER_DELIVERY_INTERNAL_SECRET: secret,
       BULKMAILER_DELIVERY_NAMESPACE: "bulkmailer-dev-test-" + randomUUID().slice(0, 8),
-    };
+    });
     // Occupy an isolated loopback port with a listener that refuses Redis traffic.
     const refused = createServer((socket) => socket.destroy());
     await new Promise((resolve) => refused.listen(0, "127.0.0.1", resolve));
@@ -500,7 +547,10 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
     const settings = deliveryConnection(env);
     queue = deliveryQueue(settings);
     queue.on("error", () => {});
+    await queue.waitUntilReady();
+    t.diagnostic("fixture queue connected");
     await queue.pause();
+    t.diagnostic("fixture queue paused");
     publisher = openDelivery(env, writer, logger);
     let lost;
     for (let attempt = 0; attempt < 15 && !lost; attempt++) {
@@ -508,7 +558,9 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
       lost = await queue.getJob(accepted.id);
     }
     assert.ok(lost);
+    t.diagnostic("first publication available");
     await lost.remove();
+    t.diagnostic("fixture job removed");
     await publisher.close();
     publisher = undefined;
     // Bring the publisher deadline forward to exercise the same recovery scan without sleeping 30 seconds.
@@ -535,36 +587,42 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
       socket.pipe(upstream).pipe(socket);
     });
     await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
-    worker = spawn(
-      process.execPath,
-      ["--require", join(__dirname, "delivery-worker-signal.cjs"), "dist/delivery-worker.js"],
-      {
-        cwd: join(__dirname, "../../../worker"),
-        env: {
-          BULKMAILER_DELIVERY_ENVIRONMENT: "development",
-          BULKMAILER_DELIVERY_NAMESPACE: settings.prefix,
-          BULKMAILER_DELIVERY_BACKEND_ORIGIN: origin,
-          BULKMAILER_DELIVERY_INTERNAL_SECRET: secret,
-          BULKMAILER_REDIS_PASSWORD: settings.connection.password,
-          BULKMAILER_REDIS_TUNNEL_PORT: String(proxy.address().port),
+    startWorker = () => {
+      worker = spawn(
+        process.execPath,
+        ["--require", join(__dirname, "delivery-worker-signal.cjs"), "dist/delivery-worker.js"],
+        {
+          cwd: join(__dirname, "../../../worker"),
+          env: {
+            BULKMAILER_DELIVERY_ENVIRONMENT: "development",
+            BULKMAILER_DELIVERY_NAMESPACE: settings.prefix,
+            BULKMAILER_DELIVERY_BACKEND_ORIGIN: origin,
+            BULKMAILER_DELIVERY_INTERNAL_SECRET: secret,
+            BULKMAILER_REDIS_PASSWORD: settings.connection.password,
+            BULKMAILER_REDIS_TUNNEL_PORT: String(proxy.address().port),
+          },
+          stdio: ["ignore", "ignore", "ignore", "ipc"],
         },
-        stdio: ["ignore", "ignore", "ignore", "ipc"],
-      },
-    );
-    workerExit = once(worker, "exit");
+      );
+      workerExit = once(worker, "exit");
+    };
+    startWorker();
     for (let attempt = 0; attempt < 120 && redisSockets.size < 2; attempt++) await delay(100);
     assert.ok(redisSockets.size >= 2, "worker establishes both Redis connections");
+    t.diagnostic("worker Redis channels connected");
     interrupted = true;
     for (const socket of redisSockets) socket.destroy();
     await delay(1250);
     interrupted = false;
     await queue.resume();
+    t.diagnostic("fixture queue resumed");
     publisher = openDelivery(env, writer, logger);
     for (let attempt = 0; attempt < 30; attempt++) {
       const { data } = await (await request(path + "/delivery", owner)).json();
       if (data?.counts.accepted === 1 && data.counts.blocked === 1) break;
       await delay(500);
     }
+    t.diagnostic("worker progress poll finished");
     // Re-enqueue a completed message to test idempotency through the independent worker.
     await publisher.close();
     publisher = undefined;
@@ -578,6 +636,10 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
       await delay(250);
     assert.equal(await queue.getJob(accepted.id), undefined);
   } else {
+    await sql.query(
+      "update private.delivery_messages set publication_due=now() where id in ($1,$2)",
+      [accepted.id, blocked.id],
+    );
     assert.deepEqual(
       (await sql.query("select * from private.delivery_publication_batch()")).rows
         .map((row) => row.message_id)
@@ -650,4 +712,340 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
       );
     },
   );
+
+  await t.test(
+    "due and missed schedules, lifecycle races, safe retry, recovery and notifications",
+    async () => {
+      await next;
+      await sql.query("delete from private.gmail_mailbox_quota_policies where mailbox_id=$1", [
+        mailbox,
+      ]);
+      const launchOther = async () => {
+        const input = await confirmation(otherCampaign, other, otherSender);
+        assert.equal(
+          (await request(otherPath + "/launch", other, { ...scheduled, ...input })).status,
+          200,
+        );
+        const {
+          rows: [job],
+        } = await sql.query(
+          `select x.id as execution, m.id from private.delivery_executions x
+         join private.delivery_messages m on m.execution_id=x.id
+         where x.campaign_id=$1 and x.disposition='ready' order by m.id limit 1`,
+          [otherCampaign],
+        );
+        return job;
+      };
+      const missed = await launchOther();
+      await sql.query(
+        "update private.delivery_executions set eligible_at=now()-interval '16 minutes',initial_deadline=now()-interval '1 minute' where id=$1",
+        [missed.execution],
+      );
+      await sql.query("select private.delivery_publication_batch()");
+      const missedProgress = await (await request(otherPath + "/delivery", other)).json();
+      assert.equal(missedProgress.data.lifecycle.state, "missed");
+      const notices = await (await request("delivery-notifications", other)).json();
+      assert.deepEqual(
+        notices.data.items.map((item) => item.category),
+        ["missed_start"],
+      );
+      assert.equal(notices.data.items[0].emailIntent, "pending_infrastructure");
+      assert.equal(
+        (
+          await request("delivery-notifications", owner, {
+            action: "read",
+            id: notices.data.items[0].id,
+          })
+        ).status,
+        200,
+      );
+      const unchanged = await (await request("delivery-notifications", other)).json();
+      assert.equal(unchanged.data.unread, 1);
+      assert.equal(
+        (await request("delivery-notifications", other, { action: "readAll" })).status,
+        200,
+      );
+      assert.equal(
+        (
+          await request("delivery-notifications", other, {
+            action: "email",
+            category: "campaign_finished",
+            enabled: true,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await request(otherPath + "/delivery-lifecycle", other, { action: "draft" })).status,
+        200,
+      );
+      await next;
+      await sql.query(
+        "insert into public.campaign_recipients(campaign_id,row_index,recipient_email) values ($1,1,'recovery@example.test')",
+        [otherCampaign],
+      );
+      const due = await launchOther();
+      await sql.query(
+        "update private.delivery_executions set eligible_at=now()-interval '1 minute',initial_deadline=now()+interval '14 minutes' where id=$1",
+        [due.execution],
+      );
+      await sql.query("select private.delivery_publication_batch()");
+      const claimJob = async () =>
+        (await sql.query("select * from private.delivery_claim($1)", [due.id])).rows[0];
+      const authorize = async (job) =>
+        (await sql.query("select private.delivery_authorize($1,$2) as ok", [due.id, job.claim]))
+          .rows[0].ok;
+      let job = await claimJob();
+      assert.ok(job);
+      assert.equal(
+        (await request(otherPath + "/delivery-lifecycle", other, { action: "pause" })).status,
+        200,
+      );
+      await next;
+      assert.equal(await authorize(job), false);
+      assert.equal(await claimJob(), undefined);
+      assert.equal(
+        (await request(otherPath + "/delivery-lifecycle", other, { action: "resume" })).status,
+        200,
+      );
+      await next;
+      await sql.query("select private.delivery_publication_batch()");
+      job = await claimJob();
+      assert.equal(await authorize(job), true);
+
+      const pauseAttempt = () =>
+        request(otherPath + "/delivery-lifecycle", other, { action: "pause" });
+      const defer = () =>
+        sql.query(
+          "select private.defer_delivery_retry($1,$2,3,60,300,now()+interval '10 minutes') as ok",
+          [due.id, job.claim],
+        );
+      const [paused, deferred] = port
+        ? await Promise.all([pauseAttempt(), defer()])
+        : await (async () => {
+            const paused = await pauseAttempt();
+            await next;
+            return [paused, await defer()];
+          })();
+      assert.equal(paused.status, 200);
+      assert.equal(deferred.rows[0].ok, true);
+      await next;
+      assert.equal(await claimJob(), undefined);
+      assert.equal(
+        (
+          await sql.query(
+            "select retry_at > now()+interval '9 minutes' as honored from private.delivery_retry_history where message_id=$1",
+            [due.id],
+          )
+        ).rows[0].honored,
+        true,
+      );
+      assert.equal(
+        (await request(otherPath + "/delivery-lifecycle", other, { action: "resume" })).status,
+        200,
+      );
+      await next;
+      // Advance the stored eligibility clocks without changing real time.
+      await sql.query(
+        "update private.gmail_mailboxes set provider_wait_until=now()-interval '1 second' where id=$1",
+        [mailbox],
+      );
+      await sql.query(
+        "update private.delivery_messages set retry_at=now()-interval '1 second',publication_due=now() where id=$1",
+        [due.id],
+      );
+      await sql.query(
+        "update private.delivery_executions set initial_deadline=now()-interval '1 minute' where id=$1",
+        [due.execution],
+      );
+      await sql.query("select private.delivery_publication_batch()");
+      job = await claimJob();
+      assert.equal(await authorize(job), true);
+      assert.equal(
+        (
+          await sql.query("select private.defer_delivery_retry($1,$2,3,60,300,null) as ok", [
+            due.id,
+            job.claim,
+          ])
+        ).rows[0].ok,
+        true,
+      );
+      assert.equal(
+        (
+          await sql.query(
+            "select retry_at > now()+interval '4 minutes' as delayed from private.delivery_retry_history where message_id=$1 and attempt_number=2",
+            [due.id],
+          )
+        ).rows[0].delayed,
+        true,
+      );
+      await sql.query(
+        "update private.delivery_messages set retry_at=now(),publication_due=now() where id=$1",
+        [due.id],
+      );
+      job = await claimJob();
+      assert.equal(await authorize(job), true);
+      assert.equal(
+        (
+          await sql.query("select private.defer_delivery_retry($1,$2,3,60,300,null) as ok", [
+            due.id,
+            job.claim,
+          ])
+        ).rows[0].ok,
+        false,
+      );
+      assert.equal(
+        (await request(otherPath + "/delivery-lifecycle", other, { action: "cancel" })).status,
+        200,
+      );
+      const stopping = await (await request(otherPath + "/delivery", other)).json();
+      assert.equal(stopping.data.lifecycle.stopping, true);
+      await next;
+      assert.equal(
+        (
+          await sql.query(
+            "select private.delivery_finish($1,$2,'accepted','fixture-accepted') as ok",
+            [due.id, job.claim],
+          )
+        ).rows[0].ok,
+        true,
+      );
+      await sql.query("select private.delivery_publication_batch()");
+      assert.equal(
+        (await request(otherPath + "/delivery-lifecycle", other, { action: "archive" })).status,
+        200,
+      );
+      const recovery = await (await request(otherPath + "/recovery-draft", other, {})).json();
+      assert.ok(recovery.data.id);
+      await next;
+      assert.deepEqual(
+        (
+          await sql.query(
+            "select recipient_email from public.campaign_recipients where campaign_id=$1",
+            [recovery.data.id],
+          )
+        ).rows.length,
+        1,
+      );
+      const final = await (await request(otherPath + "/delivery", other)).json();
+      assert.deepEqual(final.data.counts, { accepted: 1, cancelled: 1 });
+      assert.ok(final.data.lifecycle.archivedAt);
+      assert.equal((await request(otherPath + "/duplicate", other, {})).status, 409);
+      const permissions = await sql.query(`select
+      has_function_privilege('authenticated','private.list_delivery_notifications()','execute') as notifications,
+      has_table_privilege('anon','private.delivery_retry_history','select') as retry,
+      has_table_privilege('bulkmailer_app','private.gmail_credentials','select') as credentials`);
+      assert.deepEqual(permissions.rows[0], {
+        notifications: false,
+        retry: false,
+        credentials: false,
+      });
+    },
+  );
+
+  await t.test("terminal attachment maintenance preserves historical metadata", async () => {
+    await next;
+    await sql.query("update public.campaigns set finished_at=now()-interval '8 days' where id=$1", [
+      live.campaignId,
+    ]);
+    const {
+      rows: [file],
+    } = await sql.query("select * from public.claim_expired_attachment()");
+    assert.ok(file.id);
+    await sql.query("select public.finish_expired_attachment($1)", [file.id]);
+    const {
+      rows: [metadata],
+    } = await sql.query(
+      "select filename, state, expired_at from public.campaign_attachments where id=$1",
+      [file.id],
+    );
+    assert.ok(metadata.filename);
+    assert.equal(metadata.state, "expired");
+    assert.ok(metadata.expired_at);
+  });
+
+  if (workerEnv) {
+    await t.test(
+      "EC2 worker runs a due schedule and retries safely after a worker restart",
+      async () => {
+        await next;
+        const id = randomUUID();
+        const jobPath = "campaigns/" + id;
+        await sql.query(
+          `insert into public.campaigns
+        (id,user_id,gmail_connection_id,name,subject_template,body_template)
+        values ($1,$2,$3,'Worker retry fixture','Fixture subject','<p>Fixture body</p>')`,
+          [id, owner, sender],
+        );
+        await sql.query(
+          "insert into public.campaign_recipients(campaign_id,row_index,recipient_email) values ($1,0,'restart-retry@example.test')",
+          [id],
+        );
+        const input = await confirmation(id, owner, sender);
+        assert.equal(
+          (await request(jobPath + "/launch", owner, { ...input, schedule: scheduled.schedule }))
+            .status,
+          200,
+        );
+        await next;
+        const {
+          rows: [job],
+        } = await sql.query(
+          `select x.id execution, m.id from private.delivery_executions x
+        join private.delivery_messages m on m.execution_id=x.id where x.campaign_id=$1`,
+          [id],
+        );
+        publisher = openDelivery(workerEnv, writer, logger);
+        await delay(3000);
+        assert.equal(await queue.getJob(job.id), undefined);
+        assert.equal(retryFixtureRequests, 0);
+        await sql.query(
+          "update private.delivery_executions set eligible_at=now(),initial_deadline=now()+interval '15 minutes' where id=$1",
+          [job.execution],
+        );
+        const progress = async (state) => {
+          for (let attempt = 0; attempt < 40; attempt++) {
+            const { data } = await (await request(jobPath + "/delivery", owner)).json();
+            if (data?.counts[state] === 1) return data;
+            await delay(500);
+          }
+          assert.fail("Worker did not produce expected " + state + " state");
+        };
+        await progress("retry_wait");
+        assert.equal(retryFixtureRequests, 1);
+        assert.equal(
+          (await request(jobPath + "/delivery-lifecycle", owner, { action: "pause" })).status,
+          200,
+        );
+        await publisher.close();
+        publisher = undefined;
+        worker.send("shutdown");
+        assert.deepEqual(await workerExit, [0, null]);
+        startWorker();
+        await next;
+        await sql.query(
+          "update private.delivery_messages set retry_at=now(),publication_due=now() where id=$1",
+          [job.id],
+        );
+        await sql.query(
+          "update private.gmail_mailboxes set provider_wait_until=now() where id=$1",
+          [mailbox],
+        );
+        await queue.add("process", { id: job.id }, { jobId: job.id });
+        for (let attempt = 0; attempt < 40 && (await queue.getJob(job.id)); attempt++)
+          await delay(250);
+        assert.equal(await queue.getJob(job.id), undefined);
+        assert.equal(retryFixtureRequests, 1);
+        assert.equal(
+          (await request(jobPath + "/delivery-lifecycle", owner, { action: "resume" })).status,
+          200,
+        );
+        publisher = openDelivery(workerEnv, writer, logger);
+        await progress("accepted");
+        assert.equal(retryFixtureRequests, 2);
+        await publisher.close();
+        publisher = undefined;
+      },
+    );
+  }
 });

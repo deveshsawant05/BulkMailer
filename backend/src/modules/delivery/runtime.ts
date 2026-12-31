@@ -30,6 +30,8 @@ import { composeGmailMessage } from "../gmail/message.ts";
 import { submitGmailMessage } from "../gmail/submission.ts";
 import { deliveryConnection, deliveryQueue, deliverySecret, messageId } from "./queue.ts";
 
+import { resolveSchedule, scheduleInput } from "./schedule.ts";
+
 const claimFields = z.object({
   claim: z.uuid(),
   campaign: z.uuid(),
@@ -50,7 +52,122 @@ const launchConfirmation = z.strictObject({
   addresses: z.number().int().positive(),
   acknowledged: z.literal(true),
   mode: z.enum(["synthetic", "controlled"]),
+  schedule: scheduleInput.optional(),
 });
+
+export function campaignDeliveryManagementRoutes(router: Router, route: OwnerRoute) {
+  router.get(
+    "/delivery-notifications",
+    route(async (query) => {
+      const { rows } = await query("select private.list_delivery_notifications() as notifications");
+      return z.object({ notifications: z.unknown() }).parse(rows[0]).notifications;
+    }),
+  );
+  router.post(
+    "/delivery-notifications",
+    parseJsonBody,
+    route(async (query, owner, request) => {
+      const input = checked(
+        z.discriminatedUnion("action", [
+          z.strictObject({ action: z.literal("read"), id: z.uuid() }),
+          z.strictObject({ action: z.literal("readAll") }),
+          z.strictObject({ action: z.literal("unread"), id: z.uuid() }),
+          z.strictObject({
+            action: z.literal("email"),
+            enabled: z.boolean(),
+            category: z.enum([
+              "campaign_finished",
+              "campaign_cancelled",
+              "quota_wait",
+              "sender_reconnect",
+              "missed_start",
+              "repeated_failures",
+              "uncertain_outcome",
+              "attachment_expiry",
+            ]),
+          }),
+        ]),
+        request.body,
+      );
+      if (input.action === "email") {
+        await query(
+          `insert into public.user_preferences (user_id,delivery_email_notifications)
+        values ($1,jsonb_build_object($2::text,$3::boolean)) on conflict (user_id)
+        do update set delivery_email_notifications =
+          public.user_preferences.delivery_email_notifications || excluded.delivery_email_notifications`,
+          [owner, input.category, input.enabled],
+        );
+      } else {
+        await query("select private.read_delivery_notifications($1,$2)", [
+          input.action === "readAll" ? null : input.id,
+          input.action !== "unread",
+        ]);
+      }
+      return { updated: true };
+    }),
+  );
+  router.get(
+    "/campaigns/:id/delivery-time-zone",
+    route(async (query, owner, request) => {
+      const campaign = await loadCampaign(query, owner, checked(messageId, request.params.id));
+      const { rows } = await query("select private.delivery_mailbox_capacity($1) as capacity", [
+        campaign.gmail_connection_id,
+      ]);
+      return {
+        timeZone: await accountTimeZone(query, owner),
+        capacity: z.object({ capacity: z.unknown() }).parse(rows[0]).capacity,
+      };
+    }),
+  );
+  router.post(
+    "/campaigns/:id/delivery-lifecycle",
+    parseJsonBody,
+    route(async (query, owner, request) => {
+      const id = checked(messageId, request.params.id);
+      const { action } = checked(
+        z.strictObject({ action: z.enum(["pause", "resume", "cancel", "draft", "archive"]) }),
+        request.body,
+      );
+      await loadCampaign(query, owner, id);
+      const { rows } = await query("select private.change_delivery_lifecycle($1,$2) as changed", [
+        id,
+        action,
+      ]);
+      if (!z.object({ changed: z.boolean() }).parse(rows[0]).changed)
+        throw new ApiError("DELIVERY_CONFLICT");
+      return { id };
+    }),
+  );
+
+  router.post(
+    "/campaigns/:id/recovery-draft",
+    route(async (query, owner, request) => {
+      const id = checked(messageId, request.params.id);
+      await loadCampaign(query, owner, id);
+      const { rows } = await query("select private.recover_delivery($1) as id", [id]);
+      const draft = z.object({ id: z.uuid().nullable() }).parse(rows[0]).id;
+      if (!draft) throw new ApiError("DELIVERY_CONFLICT");
+      return { id: draft };
+    }),
+  );
+
+  router.get(
+    "/campaigns/:id/delivery",
+    route(async (query, _owner, request) => {
+      const id = checked(messageId, request.params.id);
+      const q = checked(z.string().trim().max(320), request.query.q ?? "");
+      const after = checked(z.coerce.number().int().min(-1).max(10000), request.query.after ?? -1);
+      const { rows } = await query("select private.delivery_progress($1,$2,$3) as progress", [
+        id,
+        q,
+        after,
+      ]);
+      const { progress } = z.object({ progress: z.unknown() }).parse(rows[0]);
+      if (!progress) throw new ApiError("NOT_FOUND");
+      return progress;
+    }),
+  );
+}
 
 export function campaignDeliveryRoutes(router: Router, route: OwnerRoute, live?: LiveApproval) {
   router.post(
@@ -87,13 +204,30 @@ export function campaignDeliveryRoutes(router: Router, route: OwnerRoute, live?:
         )
           throw new ApiError("VALIDATION_ERROR");
       }
-      const { rows } = await query("select private.launch_delivery($1,$2,$3,$4,$5) as launched", [
-        id,
-        input.sender,
-        input.messages,
-        input.addresses,
-        controlled?.approvalId ?? null,
-      ]);
+      const schedule = input.schedule
+        ? resolveSchedule(input.schedule, (await accountTimeZone(query, owner)) ?? "UTC")
+        : undefined;
+      if (input.schedule && (!schedule || controlled)) throw new ApiError("VALIDATION_ERROR");
+      if (schedule && "error" in schedule && schedule.error) throw new ApiError(schedule.error);
+      const grace = z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(1440)
+        .parse(process.env.BULKMAILER_MISSED_START_GRACE_MINUTES ?? 15);
+      const { rows } = await query(
+        "select private.launch_delivery($1,$2,$3,$4,$5,$6,$7,$8) as launched",
+        [
+          id,
+          input.sender,
+          input.messages,
+          input.addresses,
+          controlled?.approvalId ?? null,
+          schedule?.due ?? null,
+          schedule?.timeZone ?? null,
+          grace,
+        ],
+      );
       if (!z.object({ launched: z.boolean() }).parse(rows[0]).launched)
         throw new ApiError("DELIVERY_CONFLICT");
       return { id, mode: controlled ? "controlled" : "synthetic" };
@@ -180,21 +314,16 @@ export function campaignDeliveryRoutes(router: Router, route: OwnerRoute, live?:
       return { id: testId };
     }),
   );
-  router.get(
-    "/campaigns/:id/delivery",
-    route(async (query, _owner, request) => {
-      const id = checked(messageId, request.params.id);
-      const q = checked(z.string().trim().max(320), request.query.q ?? "");
-      const after = checked(z.coerce.number().int().min(-1).max(10000), request.query.after ?? -1);
-      const { rows } = await query("select private.delivery_progress($1,$2,$3) as progress", [
-        id,
-        q,
-        after,
-      ]);
-      const { progress } = z.object({ progress: z.unknown() }).parse(rows[0]);
-      if (!progress) throw new ApiError("NOT_FOUND");
-      return progress;
-    }),
+}
+
+async function accountTimeZone(query: Query, owner: string) {
+  const { rows } = await query(
+    "select timezone_override from public.user_preferences where user_id=$1",
+    [owner],
+  );
+  return (
+    z.object({ timezone_override: z.string().nullable() }).optional().parse(rows[0])
+      ?.timezone_override ?? null
   );
 }
 
@@ -373,6 +502,24 @@ export function mountDeliveryExecution(
   // Synthetic executions use an in-process response, including when controlled acceptance is configured.
   const syntheticRequest: typeof fetch =
     options.syntheticRequest ?? (async () => Response.json({ id: "synthetic-acceptance" }));
+  const retryLimit = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(3)
+    .parse(process.env.BULKMAILER_DELIVERY_ATTEMPTS ?? 3);
+  const firstDelay = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(3600)
+    .parse(process.env.BULKMAILER_FIRST_RETRY_SECONDS ?? 60);
+  const secondDelay = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(86400)
+    .parse(process.env.BULKMAILER_SECOND_RETRY_SECONDS ?? 300);
   let active = 0;
   app.post("/api/v1/internal/delivery/:id", async (request, response) => {
     const provided = Buffer.from(request.get("Authorization") ?? "");
@@ -429,7 +576,7 @@ export function mountDeliveryExecution(
           }
         }
         if (!mime || (claim.live_approval_id && token === "synthetic")) {
-          await deliveryQuery(writer, "select private.delivery_finish($1,$2,'blocked',null)", [
+          await deliveryQuery(writer, "select private.delivery_preparation_blocked($1,$2)", [
             id,
             claim.claim,
           ]);
@@ -451,6 +598,17 @@ export function mountDeliveryExecution(
                 claim.claim,
                 senderVersion,
               ]);
+            if (result.status === "retryable_rejection") {
+              const [retry] = await deliveryQuery(
+                writer,
+                "select private.defer_delivery_retry($1,$2,$3,$4,$5,$6) as deferred",
+                [id, claim.claim, retryLimit, firstDelay, secondDelay, result.providerUntil],
+              );
+              if (z.object({ deferred: z.boolean() }).parse(retry).deferred) {
+                response.status(204).end();
+                return;
+              }
+            }
             const state =
               result.status === "accepted" || result.status === "uncertain"
                 ? result.status
@@ -480,7 +638,14 @@ export function openDelivery(env: NodeJS.ProcessEnv, writer: Database, logger: L
   let queue: ReturnType<typeof deliveryQueue> | undefined;
   let stopping = false;
   let active: Promise<void> | undefined;
+  let notificationMaintenanceDue = 0;
   async function publish() {
+    if (Date.now() >= notificationMaintenanceDue) {
+      notificationMaintenanceDue = Date.now() + 60_000;
+      await deliveryQuery(writer, "select private.maintain_delivery_notifications()").catch(() => {
+        logger.warn({ event: "delivery_notification_maintenance_unavailable" });
+      });
+    }
     const batch = z
       .array(z.object({ message_id: messageId }))
       .parse(await deliveryQuery(writer, "select * from private.delivery_publication_batch()"));

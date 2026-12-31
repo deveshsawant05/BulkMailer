@@ -32,6 +32,6 @@ Phase 6 development acceptance is complete. The main hardening checkpoint is `b0
 
 EC2 Redis is deployed on the existing Sydney instance with loopback SSM. The opt-in producer runs in `backend/`. Start the independent BullMQ consumer from `worker/` with `npm run dev` and its own `.env.local`. Hosted development records `20261229001000`. The owner-approved controlled Gmail submission was durably accepted. Its fixture and process-local live settings were removed. The owner confirmed receipt, personalization, both attachment contents and BCC privacy. [Phase 10 verification](phases/phase-10-completion.md)
 
-## Phase 11 in progress
+## Phase 11 complete for development
 
-The local quota and operator reconciliation migrations pass the disposable PostgreSQL 17 delivery probe. Hosted migration and full Phase 11 acceptance are pending. The AWS CLI session expired before the EC2 Redis rerun. [Implementation and evidence](phases/phase-11-progress.md)
+Development Supabase records migrations `20261229001100` through `20261229001104`. Express owns scheduling and message authorization. The independent worker uses the existing EC2 Redis tunnel. Production delivery remains paused. [Phase 11 evidence and release gates](phases/phase-11-progress.md)
