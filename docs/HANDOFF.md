@@ -39,3 +39,7 @@ Development Supabase records migrations `20261229001100` through `20261229001104
 ## Phase 12 local preparation
 
 The owner retained the existing Sydney t3.micro and Vercel Hobby for eligible non-commercial development acceptance. Combined capacity and hosted acceptance remain open. Public commercial release requires a commercially eligible Vercel plan or owner approval to evaluate an eligible alternative host. Express serializes heavy work in deployment. The legacy Vercel signup path returned HTTP 200 anonymously. Verify Hobby eligibility and deployment protection before push. Use the [verification report](phases/phase-12-progress.md) and [grouped activation approval](DEPLOYMENT.md#consolidated-activation-approval).
+
+## Phase 12 restricted AWS activation
+
+Local resource optimization is checkpointed at `80033e8`. Private ECR, AWS OIDC trust, scoped temporary S3 roles and host metadata filtering are active. Both repositories are empty and the publisher has no permissions pending the GitHub environment gate. Retain Relay ingress and Redis data. Combined capacity, deployed isolation and synthetic delivery remain open. See the [activation checkpoint](DEPLOYMENT.md#restricted-aws-activation-checkpoint).

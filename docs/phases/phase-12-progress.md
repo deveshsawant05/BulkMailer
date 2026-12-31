@@ -58,3 +58,12 @@ The owner retained the existing Sydney t3.micro, existing AWS infrastructure and
 - **BLOCKED** Combined EC2 capacity, live credential and Redis isolation, reboot and maintenance, and protected Vercel-to-Express synthetic acceptance await the grouped activation approval. This also covers ECR and OIDC, verified ingress and callbacks, the environment migration, worker recovery, quota continuation, duplicate rejection and uncertain outcomes. No real provider submission was made.
 
 Phase 12 remains incomplete. The ten owner paths were preserved. The local checkpoint remains f8005ab, with the revised preparation in the working tree.
+
+## Restricted AWS activation
+
+- **PASS** Resource optimization checkpoint `80033e8` on local main. All ten pre-existing owner paths remained outside the commit. Accepted local regression evidence was reused.
+- **PASS** Two private immutable ECR repositories, AWS GitHub OIDC provider and scoped trust, three short-lived S3 roles, host refresh and failed-refresh preservation. Synthetic host S3 probes passed and test objects were removed with the separate cleanup roles. Redis metadata request timed out with the host firewall active. Cleanup units are staged and disabled.
+- **PASS at inspection** Relay Caddy configuration validated. Relay backend, Caddy and Redis stayed running with zero recorded restarts and OOM kills. Host inventory before activation reported 478 MiB available RAM, 180 MiB swap used and approximately 13 GiB disk free. No combined application workload ran.
+- **UNVERIFIED** Application-consistent recovery, reboot, deployed container credentials and metadata isolation, Redis ACL separation, maximum-size transfers with real S3, 503 behavior under deployed load, AOF rewrite headroom, CPU credits under load, synthetic scheduling and rollback. Candidate limits remain one job, one heavy slot and 384 MiB Express.
+- **BLOCKED** ECR images are absent. The prepared manual publisher is gated by GitHub environment verification, Vercel protection and explicit push authorization. Supabase forward migration requires the private verified-TLS admin connection and recovery preflight. Ingress requires API DNS and trusted TLS. Frontend eligibility and hosted acceptance remain separate.
+- **BILLING** December Cost Explorer showed USD 11.28 usage and USD 11.28 applied credits. Incremental activation charges are not yet attributable in billing. The new EBS snapshot can incur storage charges.

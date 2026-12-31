@@ -52,3 +52,7 @@ Phase 10 development delivery is behind opt-in configuration. The existing EC2 i
 ## Phase 12 local preparation
 
 The owner retained the existing Sydney t3.micro and Vercel Hobby for eligible non-commercial development acceptance. Combined capacity and hosted acceptance remain open. Public commercial release requires a commercially eligible Vercel plan or owner approval to evaluate an eligible alternative host. Direct file transfers and durable execution isolation passed locally. Connect the apex only after restricted hosted acceptance. [Phase 12 verification](phases/phase-12-progress.md)
+
+## Phase 12 AWS activation status
+
+Partial AWS activation is complete. Host-side scoped session and synthetic S3 checks passed. Hosted application deployment, verification and combined t3.micro capacity remain open. Vercel eligibility, verified deployment protection and explicit push authorization remain pending. [Phase 12 evidence](phases/phase-12-progress.md#restricted-aws-activation)
