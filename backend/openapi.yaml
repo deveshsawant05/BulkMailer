@@ -234,8 +234,14 @@ paths:
   /api/v1/campaigns:
     get:
       security: [{ SupabaseBearer: [] }]
+      parameters:
+        - in: query
+          name: archived
+          schema: { type: string, enum: ["true", "false"], default: "false" }
+          description: Use true to list archived campaigns. The default lists campaigns outside the archive.
       responses:
         "200": { description: Owned campaigns in the data array. }
+        "400": { description: Invalid archive filter. }
     post:
       security: [{ SupabaseBearer: [] }]
       description: A name is sufficient to create a draft. If legacy custom content is supplied, both subject and body are required. Express resolves any recipient_sources in the draft transaction.
