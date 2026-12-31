@@ -28,3 +28,7 @@ Phase 11 retains scheduling, retry rules, provider-directed waits and release ve
 ## Phase 11 release follow-up
 
 Verify the Google Cloud project's case-specific API quota configuration before wider sending. Phase 11 retains conservative application limits and captures platform email notification intent. Platform email delivery and monitored attachment and notification maintenance need production infrastructure. [Phase 11 evidence](phases/phase-11-progress.md)
+
+## Phase 12 deployment gaps
+
+The confirmed Vercel request and response cap blocks published attachment limits and maximum template image uploads. The delivery scheduler and worker still enforce development-only configuration. Hosted upload compatibility and durable environment isolation are open Phase 12 implementation items. [Phase 12 checkpoint](phases/phase-12-progress.md)

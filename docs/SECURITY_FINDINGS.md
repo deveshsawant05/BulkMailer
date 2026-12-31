@@ -58,3 +58,7 @@ The worker uses a dedicated service credential and development marker. PostgreSQ
 ## Phase 11 delivery boundaries
 
 Lifecycle mutations are owner-scoped. A transaction gate serializes pause, cancel and provider authorization. The mailbox row lock protects quota and provider waits across connections. A withdrawn schedule's old execution stays incapable of submission. Recovery excludes accepted and uncertain messages and checks owner suppression. Google Cloud project-specific API limits, production OAuth, malware screening and public activation remain release requirements. [Phase 11 verification](phases/phase-11-progress.md)
+
+## Phase 12 deployment gates
+
+The local Nginx policy excludes internal worker routes. Host firewall activation, container metadata denial and scoped temporary S3 workload credentials remain deployment gates. Hosted file transfer requires bounded, single-use authorization and private reads outside Vercel Functions. Verify those controls along with production OAuth, prevention of public onboarding and durable delivery isolation before activating hosted workflows. [Deployment runbook](DEPLOYMENT.md)

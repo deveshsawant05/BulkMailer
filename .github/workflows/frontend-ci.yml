@@ -6,6 +6,7 @@ on:
     paths:
       - 'frontend/**'
       - 'supabase/**'
+      - 'backend/openapi.yaml'
       - '.editorconfig'
       - '.gitattributes'
       - '.gitignore'

@@ -85,3 +85,7 @@ PostgreSQL stores executions, intended messages, envelope addresses, publication
 ## Delivery scheduling and operational state
 
 The three independent npm applications remain `frontend/`, `backend/` and `worker/`. Express extends the existing publisher to reconcile scheduled starts, mailbox ownership, quota and retry eligibility, and terminal campaign state. PostgreSQL is authoritative. Redis runs on the existing Sydney EC2 host. The worker consumes opaque identifiers using the authenticated internal Express API and its scoped Redis connection. [Delivery and recovery](phases/phase-11-progress.md)
+
+## Phase 12 deployment model
+
+The deployment model places Nginx and Express on a private web network and leaves the existing Redis deployment in place. The independently built worker remains gated by the durable environment boundary. Review host ingress, temporary workload credentials and blocked container metadata access before activation. [Deployment runbook](DEPLOYMENT.md)

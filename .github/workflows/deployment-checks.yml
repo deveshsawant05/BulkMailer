@@ -1,0 +1,41 @@
+name: Deployment configuration checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - 'infra/**'
+      - 'backend/Dockerfile'
+      - 'backend/.dockerignore'
+      - 'worker/Dockerfile'
+      - 'worker/.dockerignore'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Validate workflows and shell syntax
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo \
+            rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          for script in infra/deploy/*.sh; do bash -n "$script"; done
+      - name: Validate Compose model
+        env:
+          BACKEND_IMAGE: bulkmailer-backend:ci
+          WORKER_IMAGE: bulkmailer-worker:ci
+          NGINX_IMAGE: nginx:ci
+        run: docker compose -f infra/deploy/compose.yaml --profile delivery config --no-env-resolution --quiet
+      - name: Build independent images
+        run: |
+          for app in backend worker; do
+            docker build --platform linux/amd64 --tag "bulkmailer-$app:ci" "$app"
+          done

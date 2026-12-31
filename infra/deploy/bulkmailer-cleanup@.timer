@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily BulkMailer %i storage cleanup
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=45min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

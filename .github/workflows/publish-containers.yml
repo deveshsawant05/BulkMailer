@@ -1,0 +1,72 @@
+name: Publish approved container images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bulkmailer-ecr
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: bulkmailer-registry
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-southeast-2
+      AWS_ROLE_ARN: ${{ vars.BULKMAILER_ECR_PUBLISH_ROLE }}
+      AWS_ROLE_SESSION_NAME: bulkmailer-ecr-${{ github.run_id }}
+      REGISTRY: ${{ vars.BULKMAILER_ECR_REGISTRY }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build independent images
+        run: |
+          for app in backend worker; do
+            docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "bulkmailer-$app:$GITHUB_SHA" "$app"
+          done
+      - name: Publish immutable images using AWS OIDC
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REGISTRY" =~ ^[0-9]{12}\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com$ ]]
+          account=${REGISTRY%%.*}
+          [[ "$AWS_ROLE_ARN" =~ ^arn:aws:iam::$account:role/[A-Za-z0-9+=,.@_/-]+$ ]]
+          token_file=$(mktemp)
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -f -- "$token_file"; rm -rf -- "$DOCKER_CONFIG"' EXIT
+          curl --fail --silent --show-error \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" |
+            jq -er '.value' > "$token_file"
+          export AWS_WEB_IDENTITY_TOKEN_FILE="$token_file"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+          for app in backend worker; do
+            repository="bulkmailer-$app"
+            reference="$REGISTRY/$repository:$GITHUB_SHA"
+            mutability=$(aws ecr describe-repositories --repository-names "$repository" \
+              --query 'repositories[0].imageTagMutability' --output text)
+            [[ "$mutability" == IMMUTABLE ]]
+            existing=$(aws ecr batch-get-image --repository-name "$repository" \
+              --image-ids "imageTag=$GITHUB_SHA" --query 'images[0].imageId.imageDigest' --output text)
+            if [[ "$existing" == None ]]; then
+              docker tag "$repository:$GITHUB_SHA" "$reference"
+              docker push "$reference"
+            else
+              [[ "$existing" =~ ^sha256:[a-f0-9]{64}$ ]]
+            fi
+            digest=$(aws ecr describe-images --repository-name "$repository" \
+              --image-ids "imageTag=$GITHUB_SHA" --query 'imageDetails[0].imageDigest' --output text)
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s/%s@%s\n' "$REGISTRY" "$repository" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -48,3 +48,5 @@ Keep three independent root-level npm applications. `frontend/` runs Next.js, `b
 ## Phase 10 delivery
 
 Redis runs exclusively on the authorized EC2 host, including development. Use a loopback SSM tunnel for local Express and the separate BullMQ worker. PostgreSQL remains the delivery authority. Give the worker only Redis credentials, the development namespace, the internal Express endpoint and its dedicated service secret. [EC2 runbook](docs/DELIVERY_REDIS.md)
+
+Phase 12 deployment preparation is tracked in [the deployment runbook](docs/DEPLOYMENT.md). Preserve the existing Relay ingress and Redis data, and keep hosted delivery disabled until durable environment isolation and owner-controlled synthetic acceptance pass.

@@ -15,3 +15,7 @@ Frontend CI covers Auth input validation, public and protected routes, and nativ
 All four workflows use `contents: read`, official actions pinned to release commit SHAs, and checkout without persisted credentials. They have no deployment steps, write permissions, or cloud identities. Keep deployment workflows separate when later approved.
 
 For maintenance, use the official [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), [secure use guidance](https://docs.github.com/en/actions/reference/security/secure-use), and [Node.js setup guide](https://docs.github.com/en/actions/tutorials/build-and-test-code/nodejs).
+
+## Phase 12 checks
+
+Deployment configuration has an independent workflow validating Actions syntax, shell syntax and the Compose model and building both Linux images locally on the runner. The manual ECR publishing workflow uses a guarded GitHub environment and AWS OIDC, and records the immutable image digests. Existing application checks run independently. [Activation requirements](DEPLOYMENT.md#registry-deployment-identities-and-rollout)

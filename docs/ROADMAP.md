@@ -41,3 +41,5 @@ The owner deferred the comprehensive authenticated redesign until major product 
 Future placements require separate feature approval. The [Phase 4 completion report](phases/phase-4-completion.md) records the hosted database cutover and the accepted persistence boundary.
 
 Phase 10 development delivery uses EC2 Redis through a private SSM tunnel. Gmail accepted the controlled submission, and the owner confirmed receipt and BCC privacy. Phase 11 adds one-time scheduling, mailbox quota continuation, campaign lifecycle controls and operator reconciliation. Production deployment, scheduled maintenance and release automation remain Phase 12 work. Hosted GitHub Actions execution is pending the approved CI/CD phase. [EC2 Redis](DELIVERY_REDIS.md) · [Phase 11 evidence](phases/phase-11-progress.md)
+
+Phase 12 local preparation and the remaining deployment gates are tracked in the [Phase 12 checkpoint](phases/phase-12-progress.md). Public release remains separately gated.

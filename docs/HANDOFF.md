@@ -35,3 +35,7 @@ EC2 Redis is deployed on the existing Sydney instance with loopback SSM. The opt
 ## Phase 11 complete for development
 
 Development Supabase records migrations `20261229001100` through `20261229001104`. Express owns scheduling and message authorization. The independent worker uses the existing EC2 Redis tunnel. Production delivery remains paused. [Phase 11 evidence and release gates](phases/phase-11-progress.md)
+
+## Phase 12 local preparation
+
+See the [checkpoint and verification](phases/phase-12-progress.md) and [deployment runbook](DEPLOYMENT.md). The existing Sydney Redis and Relay services remain in place. Delivery is still development-only. Finish the hosted file transfer, durable delivery environment isolation, and workload credential path before seeking restricted hosted acceptance. Confirm Vercel deployment controls before authorizing an initial push to the public repository.

@@ -48,3 +48,7 @@ Phase 5 is complete for development. It adds send-only Gmail sender management, 
 Campaign sending remains paused by default. [Phase 10 progress](phases/phase-10-progress.md)
 
 Phase 10 development delivery is behind opt-in configuration. The existing EC2 instance hosts Redis. Hosted development records migration `20261229001000`. Gmail accepted the single owner-approved submission and PostgreSQL recorded acceptance. The owner confirmed both received copies, personalization, attachment contents and recipient-visible BCC privacy. Hosted GitHub Actions execution stays pending until the approved CI/CD phase. [Phase 10 acceptance](phases/phase-10-completion.md)
+
+## Phase 12 local preparation
+
+Independent container build definitions, an EC2 deployment model, maintenance units and gated ECR publishing are available locally. Hosted acceptance is pending. See [the Phase 12 checkpoint](phases/phase-12-progress.md) for verified infrastructure and unresolved gates.

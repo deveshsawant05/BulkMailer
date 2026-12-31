@@ -109,3 +109,7 @@ The controlled synthetic check asserts that the rendered personalization and bot
 ## Phase 11 delivery reliability
 
 The delivery probe in `frontend/tests/backend/delivery.test.cjs` covers scheduled eligibility, missed starts, withdrawal and stale claims, lifecycle races, bounded retry state, recovery, owner-scoped notifications and historical attachment expiry. Use the existing disposable PostgreSQL and private EC2 options from Phase 10. Backend tests exercise DST conversion and structured provider responses. Signed-in Chromium fixtures capture desktop and mobile evidence under `frontend/.test-work/phase-11/`. [Actual acceptance outcomes](phases/phase-11-progress.md)
+
+## Phase 12 preparation verification
+
+See the [Phase 12 checkpoint](phases/phase-12-progress.md) for local verification and the [deployment runbook](DEPLOYMENT.md) for blocked hosted checks. Use synthetic provider and data fixtures for deployment acceptance.

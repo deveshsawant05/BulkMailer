@@ -53,3 +53,7 @@ Use Node.js 24.15.0 and its bundled npm to reproduce CI for all three packages. 
 ### Campaign delivery development
 
 Open the existing EC2 SSM tunnel and start Next.js, Express, and the worker in separate terminals. Keep delivery disabled against any database that lacks the Phase 10 migration. [Exact startup commands](docs/DELIVERY_REDIS.md#windows-development) · [Phase 10 verification](docs/phases/phase-10-completion.md)
+
+## Deployment preparation
+
+See the [Phase 12 deployment runbook](docs/DEPLOYMENT.md) for the independent backend and worker images, the Sydney EC2 preflight, infrastructure configuration and hosted acceptance gates.

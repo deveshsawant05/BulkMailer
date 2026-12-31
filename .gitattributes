@@ -21,3 +21,6 @@ backend/**/*.cjs text eol=lf
 backend/*.mjs text eol=lf
 backend/*.json text eol=lf
 backend/*.yaml text eol=lf
+infra/deploy/*.sh text eol=lf
+backend/Dockerfile text eol=lf
+worker/Dockerfile text eol=lf

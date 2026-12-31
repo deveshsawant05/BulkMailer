@@ -1,0 +1,10 @@
+[Unit]
+Description=BulkMailer %i storage cleanup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/opt/bulkmailer/cleanup.sh %i
+TimeoutStartSec=20min

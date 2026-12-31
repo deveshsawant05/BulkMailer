@@ -1,0 +1,73 @@
+name: bulkmailer
+x-service: &service
+  init: true
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  pids_limit: 128
+  logging:
+    driver: local
+    options:
+      max-size: 5m
+      max-file: "3"
+
+services:
+  backend:
+    <<: *service
+    image: ${BACKEND_IMAGE:?Set the approved backend image digest}
+    env_file: /etc/bulkmailer/backend.env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "4000"
+      NODE_EXTRA_CA_CERTS: /run/bulkmailer/supabase-ca.pem
+      AWS_EC2_METADATA_DISABLED: "true"
+      BULKMAILER_DELIVERY_MODE: disabled
+    volumes:
+      - /etc/bulkmailer/supabase-ca.pem:/run/bulkmailer/supabase-ca.pem:ro
+    networks: [web, egress]
+    mem_limit: 384m
+    stop_grace_period: 30s
+
+  worker:
+    <<: *service
+    profiles: [delivery]
+    image: ${WORKER_IMAGE:?Set the approved worker image digest}
+    env_file:
+      - path: /etc/bulkmailer/worker.env
+        required: false
+    networks: [queue]
+    mem_limit: 128m
+    stop_grace_period: 100s
+
+  nginx:
+    <<: *service
+    image: ${NGINX_IMAGE:?Set the approved Nginx image digest}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${INGRESS_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+      - "${INGRESS_BIND:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/bulkmailer/tls:/etc/bulkmailer/tls:ro
+      - /var/lib/bulkmailer/acme:/var/www/acme:ro
+    networks: [web, ingress]
+    mem_limit: 64m
+    stop_grace_period: 30s
+
+networks:
+  web:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: bm-web
+  queue:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: bm-queue
+  egress:
+    driver_opts:
+      com.docker.network.bridge.name: bm-egress
+  ingress:
+    driver_opts:
+      com.docker.network.bridge.name: bm-ingress

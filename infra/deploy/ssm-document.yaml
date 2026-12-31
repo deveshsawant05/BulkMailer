@@ -1,0 +1,17 @@
+schemaVersion: "2.2"
+description: Deploy a preapproved BulkMailer release manifest on the managed host
+parameters:
+  Commit:
+    type: String
+    description: Commit SHA with an approved digest manifest already installed on the host
+    allowedPattern: '^[a-f0-9]{40}$'
+    interpolationType: ENV_VAR
+mainSteps:
+  - action: aws:runShellScript
+    name: deploy
+    precondition:
+      StringEquals: [platformType, Linux]
+    inputs:
+      timeoutSeconds: "300"
+      runCommand:
+        - 'exec /bin/bash /opt/bulkmailer/deploy.sh "${SSM_Commit:?Commit environment variable required}"'

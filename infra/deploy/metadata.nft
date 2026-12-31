@@ -1,0 +1,7 @@
+table inet bulkmailer_metadata {
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        iifname { "bm-web", "bm-queue", "bm-egress", "bm-ingress" } ip daddr 169.254.169.254 drop
+        iifname { "bm-web", "bm-queue", "bm-egress", "bm-ingress" } ip6 daddr fd00:ec2::254 drop
+    }
+}

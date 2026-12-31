@@ -49,3 +49,7 @@ Migration `20261229001000` adds four private delivery tables and a private usage
 ## Phase 11 delivery scheduling and history
 
 Hosted development records `20261229001100` through `20261229001104`. Private delivery executions store UTC eligibility, the IANA zone, initial grace deadline, durable acceptance order and mailbox slot. Private message records retain provider authorization and retry eligibility. Connections to the same mailbox use the shared rolling ledger and provider-wait timestamp. Restricted runtime roles execute purpose-specific functions. [Delivery behavior](phases/phase-11-progress.md)
+
+## Phase 12 deployment gates
+
+Phase 12 preparation adds no migration. Recheck the hosted ledger, restricted logins, CA, hostname validation and connection budgets before deployment. Sharing a project requires durable execution environment isolation before a hosted scheduler can run. See the [backup and recovery procedure](DEPLOYMENT.md#backup-and-recovery).

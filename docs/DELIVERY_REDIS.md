@@ -43,3 +43,5 @@ The Phase 11 quota checkpoint keeps continuation times in PostgreSQL. The publis
 When separately authorized, put Express, the worker and Redis on the same private Docker network and use Redis's internal service hostname. Use separate production credentials and remove the development loopback publication unless continuing development access is separately authorized. Phase 10 moves only Redis hosting forward from Phase 12. Production workers, proxy changes and release deployment remain deferred.
 
 Renew an expired `relay` CLI login with `aws login --profile relay` in the existing signed-in browser. Then reopen the same SSM tunnel. Verify an authenticated Redis connection and run the isolated namespace delivery probe before recording worker acceptance.
+
+Phase 12 preflight confirmed the same Redis container, key configuration mounts and EBS persistence path. The separate deployment model leaves the existing Redis project untouched while hosted delivery is disabled. See [delivery isolation and integration gates](DEPLOYMENT.md#delivery-and-redis).

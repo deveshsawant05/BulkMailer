@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'worker/**'
+      - 'backend/src/modules/delivery/**'
+      - 'backend/openapi.yaml'
+      - 'supabase/migrations/**'
+      - 'infra/deploy/**'
       - '.editorconfig'
       - '.gitattributes'
       - '.gitignore'
