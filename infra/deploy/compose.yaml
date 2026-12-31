@@ -21,9 +21,18 @@ services:
       PORT: "4000"
       NODE_EXTRA_CA_CERTS: /run/bulkmailer/supabase-ca.pem
       AWS_EC2_METADATA_DISABLED: "true"
+      AWS_CONFIG_FILE: /run/bulkmailer/aws/config
+      AWS_PROFILE: bulkmailer
+      BULKMAILER_ATTACHMENT_AWS_PROFILE: bulkmailer
       BULKMAILER_DELIVERY_MODE: disabled
     volumes:
       - /etc/bulkmailer/supabase-ca.pem:/run/bulkmailer/supabase-ca.pem:ro
+      - type: bind
+        source: /run/bulkmailer/aws/backend
+        target: /run/bulkmailer/aws
+        read_only: true
+        bind:
+          create_host_path: false
     networks: [web, egress]
     mem_limit: 384m
     stop_grace_period: 30s

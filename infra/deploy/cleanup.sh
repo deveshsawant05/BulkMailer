@@ -18,6 +18,9 @@ exec docker run --rm --init --pull never --read-only --cap-drop ALL \
   --security-opt no-new-privileges --memory 192m --pids-limit 64 \
   --network bulkmailer_egress --env-file "/etc/bulkmailer/$cleanup-maintenance.env" \
   --env AWS_EC2_METADATA_DISABLED=true \
+  --env AWS_CONFIG_FILE=/run/bulkmailer/aws/config --env AWS_PROFILE=bulkmailer \
+  --env BULKMAILER_ATTACHMENT_AWS_PROFILE=bulkmailer \
+  --mount "type=bind,src=/run/bulkmailer/aws/$cleanup,dst=/run/bulkmailer/aws,readonly" \
   --env NODE_EXTRA_CA_CERTS=/run/bulkmailer/supabase-ca.pem \
   --mount type=bind,src=/etc/bulkmailer/supabase-ca.pem,dst=/run/bulkmailer/supabase-ca.pem,readonly \
   "$image" node "dist/cleanup-$cleanup.js"

@@ -34,6 +34,8 @@ compose() {
 # Launch only the web services. Delivery is gated on durable environment isolation.
 compose config --quiet
 nft list table inet bulkmailer_metadata >/dev/null
+systemctl start bulkmailer-storage-credentials@backend.service
+systemctl is-active --quiet bulkmailer-storage-credentials@backend.timer
 compose pull backend nginx
 compose up -d --wait --wait-timeout 90 backend nginx
 https_port=$(compose port nginx 443)

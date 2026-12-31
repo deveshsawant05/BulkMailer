@@ -23,3 +23,13 @@ Phase 12 is incomplete. The accepted development baseline is `cb61b85`, with Pha
 ## Pending activation
 
 The [runbook](../DEPLOYMENT.md) records the prepared ECR OIDC workflow, digest deployment and rollback, independent Docker images, Compose, Nginx, metadata rules and cleanup scheduling. Release activation depends on a reviewed Relay ingress cutover, Vercel plan and access controls, purpose-bound large-file transfers, durable environment isolation, scoped temporary workload credentials, hosted maintenance and backup checks, and synthetic end-to-end acceptance. Keep existing Redis and hosted data intact. No push, DNS change, resizing, resource creation or live send occurred.
+
+## Temporary credential checkpoint
+
+- **PASS** Bash syntax and Compose validation without deployment environment files.
+- **PASS** The existing Express container image resolved a synthetic expiring session from the SDK process profile with networking disabled. A separate disposable Linux container used a stub AWS CLI to verify rotation, retention after a failed refresh, file permissions and temporary file cleanup.
+- **PASS** Redacted Gitleaks scan of all 60 commits in the pre-checkpoint unpublished range against the local `origin/main` reference. The scan found no leaks. The path review found environment examples and credential implementation files, with no tracked local environment or owner capture paths in the range.
+- **UNVERIFIED** Live STS role trust, IMDSv2 enforcement, credential access from each deployed container, real S3 permission boundaries and startup after reboot. No hosted credentials or services were used for these local checks.
+- **UNVERIFIED** Combined steady-state and peak capacity. The recorded 501 MiB micro headroom and 187 MiB MIME peak are preliminary measurements. Keep the micro unchanged and defer a resize decision until the combined workload is measured. Current AWS credit balance and expiry remain unverified.
+
+The owner has deferred connecting `bulkmailer.tech` until the restricted application is ready. The current Vercel project, Git integration and DNS are unchanged. File transfer, durable delivery isolation and restricted end-to-end acceptance remain open. Consolidated deployment approval is premature.

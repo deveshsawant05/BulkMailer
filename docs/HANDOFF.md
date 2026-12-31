@@ -38,4 +38,4 @@ Development Supabase records migrations `20261229001100` through `20261229001104
 
 ## Phase 12 local preparation
 
-See the [checkpoint and verification](phases/phase-12-progress.md) and [deployment runbook](DEPLOYMENT.md). The existing Sydney Redis and Relay services remain in place. Delivery is still development-only. Finish the hosted file transfer, durable delivery environment isolation, and workload credential path before seeking restricted hosted acceptance. Confirm Vercel deployment controls before authorizing an initial push to the public repository.
+See the [checkpoint and verification](phases/phase-12-progress.md) and [deployment runbook](DEPLOYMENT.md). The existing Sydney Redis and Relay services remain in place. Delivery is still development-only. Host-issued temporary storage credentials are prepared locally and await EC2 and IAM verification. Finish file transfer, durable delivery environment isolation and capacity verification before seeking restricted hosted acceptance. Confirm Vercel deployment controls before authorizing an initial push to the public repository. Connect `bulkmailer.tech` only when the restricted deployment is ready.

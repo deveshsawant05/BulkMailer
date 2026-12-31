@@ -88,4 +88,4 @@ The three independent npm applications remain `frontend/`, `backend/` and `worke
 
 ## Phase 12 deployment model
 
-The deployment model places Nginx and Express on a private web network and leaves the existing Redis deployment in place. The independently built worker remains gated by the durable environment boundary. Review host ingress, temporary workload credentials and blocked container metadata access before activation. [Deployment runbook](DEPLOYMENT.md)
+The deployment model places Nginx and Express on a private web network and leaves the existing Redis deployment in place. The independently built worker remains disabled in production pending durable environment isolation. A host service obtains expiring STS sessions for Express and the independent cleanup commands. Each workload receives only its own read-only credential directory. Worker, Redis and Nginx receive no credential mount. Review host ingress and verify metadata and credential isolation on EC2 before activation. [Deployment runbook](DEPLOYMENT.md)
