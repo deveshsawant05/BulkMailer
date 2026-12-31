@@ -33,7 +33,10 @@ jobs:
           BACKEND_IMAGE: bulkmailer-backend:ci
           WORKER_IMAGE: bulkmailer-worker:ci
           NGINX_IMAGE: nginx:ci
-        run: docker compose -f infra/deploy/compose.yaml --profile delivery config --no-env-resolution --quiet
+        run: |
+          # Compose still checks that required env files exist in this mode.
+          sudo install -D -m 0644 /dev/null /etc/bulkmailer/backend.env
+          docker compose -f infra/deploy/compose.yaml --profile delivery config --no-env-resolution --quiet
       - name: Build independent images
         run: |
           for app in backend worker; do
