@@ -37,7 +37,7 @@ export async function submitGmailMessage(
     }
     await response.body?.cancel();
     if (response.status === 401) return { status: "reconnect_required" };
-    if ([400, 403, 404, 413, 415, 429].includes(response.status)) return { status: "rejected" };
+    if ([400, 403, 404, 413, 415].includes(response.status)) return { status: "rejected" };
   } catch {
     return { status: "uncertain" };
   }

@@ -73,6 +73,7 @@ test("Gmail media upload uses exact MIME bytes and never reissues an ambiguous r
     ],
     [() => Response.json({}), { status: "uncertain" }],
     [() => new Response(null, { status: 408 }), { status: "uncertain" }],
+    [() => new Response(null, { status: 429 }), { status: "uncertain" }],
     [() => new Response(null, { status: 503 }), { status: "uncertain" }],
     [() => new Response(null, { status: 401 }), { status: "reconnect_required" }],
     [() => new Response(null, { status: 413 }), { status: "rejected" }],

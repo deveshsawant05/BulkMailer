@@ -34,6 +34,10 @@ Run each application from the repository root in a separate terminal after insta
 
 Configure [Express](../backend/.env.example) in `backend/.env` and [the worker](../worker/.env.example) in `worker/.env.local`. Match the Redis password, namespace and dedicated internal secret. If migrating an existing worker configuration, copy only those settings and the other variables listed in the worker example. Preserve the verified Supabase CA in `NODE_EXTRA_CA_CERTS` before starting Express. Use synthetic mode only after the delivery migration is present. Run `npm run build` and `npm start` in `worker/` for compiled startup. [Opt-in integration test](TESTING.md#phase-10-delivery)
 
+## Phase 11 quota continuation
+
+The Phase 11 quota checkpoint keeps continuation times in PostgreSQL. The publisher skips quota-waiting work until the earliest recorded charge can expire, and Express rechecks the whole envelope before submission. The same root-level worker receives opaque IDs. [Phase 11 evidence](phases/phase-11-progress.md)
+
 ## Phase 12 transition
 
 When separately authorized, put Express, the worker and Redis on the same private Docker network and use Redis's internal service hostname. Use separate production credentials and remove the development loopback publication unless continuing development access is separately authorized. Phase 10 moves only Redis hosting forward from Phase 12. Production workers, proxy changes and release deployment remain deferred.

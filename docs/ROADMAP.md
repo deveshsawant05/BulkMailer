@@ -13,7 +13,7 @@
 | 8 | Campaign attachments and spreadsheet mapping. Development acceptance complete, including hosted migration, private S3, isolation and quota concurrency. |
 | 9 | Campaign preparation and management development acceptance is complete. Delivery-time revalidation belongs to Phase 10. [Phase 9 verification](phases/phase-9-progress.md) |
 | 10 | Delivery engine and isolated worker after core campaign flows. |
-| 11 | Scheduling, quotas, and reliability on top of the delivery engine. |
+| 11 | Scheduling, quotas, and reliability on top of the delivery engine. Rolling quota and operator reconciliation have a local checkpoint. [Progress](phases/phase-11-progress.md) |
 | 12 | Infrastructure and CI/CD deployment once service boundaries and release checks are ready. |
 | 13 | Premium Amazon SES functionality and provider-specific controls. |
 | 14 | Analytics and observability based on verified delivery data. |

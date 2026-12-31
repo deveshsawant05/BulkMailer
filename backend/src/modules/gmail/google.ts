@@ -207,7 +207,7 @@ export function googleGmail(config: GmailConfig, request = fetch): GoogleGmail {
           await response.body?.cancel();
           return "reconnect_required";
         }
-        if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+        if ([400, 403, 404, 413, 415].includes(response.status)) {
           await response.body?.cancel();
           return "rejected";
         }

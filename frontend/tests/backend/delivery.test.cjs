@@ -390,6 +390,54 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
   assert.equal((await internal(accepted.id, "invalid")).status, 401);
   assert.equal((await internal(accepted.id, secret, "production")).status, 403);
   assert.equal((await internal("invalid", secret)).status, 400);
+  await t.test(
+    "shared mailbox keeps a whole envelope pending until quota can be rechecked",
+    async () => {
+      await sql.query(
+        `insert into private.gmail_mailbox_quota_policies
+        values ($1, 500, 4, 4, 'disposable fixture policy')`,
+        [mailbox],
+      );
+      const { rows } = await sql.query("select * from private.delivery_claim($1)", [accepted.id]);
+      assert.equal(rows[0].owner_id, owner);
+      const authorization = await sql.query("select private.delivery_authorize($1,$2) as ok", [
+        accepted.id,
+        rows[0].claim,
+      ]);
+      // The controlled submission used To and BCC. The test used one To.
+      // This campaign needs To and CC together, so it cannot reserve either.
+      assert.equal(authorization.rows[0].ok, false);
+      const waiting = await sql.query(
+        `select m.state, x.quota_wait_until > clock_timestamp() as waiting,
+        exists(select 1 from private.delivery_attempts a where a.message_id = m.id) as attempted
+      from private.delivery_messages m join private.delivery_executions x on x.id = m.execution_id
+      where m.id = $1`,
+        [accepted.id],
+      );
+      assert.deepEqual(waiting.rows[0], { state: "pending", waiting: true, attempted: false });
+      assert.equal(
+        (await sql.query("select * from private.delivery_claim($1)", [accepted.id])).rows.length,
+        0,
+      );
+      await sql.query(
+        `update private.delivery_attempts set finished_at = clock_timestamp() - interval '24 hours'
+        where message_id = $1`,
+        [liveMessage.id],
+      );
+      const capacity = await sql.query(
+        "select private.gmail_quota_wait($1, array['recipient@example.test','copy@example.test'], true) as next_check",
+        [mailbox],
+      );
+      assert.equal(capacity.rows[0].next_check, null);
+      await sql.query(
+        "update private.delivery_executions set quota_wait_until = clock_timestamp() where campaign_id = $1",
+        [campaign],
+      );
+      await sql.query("delete from private.gmail_mailbox_quota_policies where mailbox_id = $1", [
+        mailbox,
+      ]);
+    },
+  );
   await sql.query(
     "insert into public.recipient_suppressions(user_id,email,reason) values ($1,'blocked@example.test','manual')",
     [owner],
@@ -569,5 +617,37 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
       )
     ).rows,
     [{ outcome: "accepted" }, { outcome: "uncertain" }],
+  );
+  await t.test(
+    "operator reconciliation records evidence and cannot reissue a message",
+    async () => {
+      const statement = "select private.reconcile_delivery($1,'failed',null,$2) as reconciled";
+      const input = [uncertain.id, "fixture-provider-case-23"];
+      assert.equal(
+        (
+          await sql.query(
+            "select has_function_privilege('bulkmailer_gmail_writer','private.reconcile_delivery(uuid,text,text,text)','execute') as allowed",
+          )
+        ).rows[0].allowed,
+        false,
+      );
+      await assert.rejects(sql.query(statement, [uncertain.id, ""]), { code: "22023" });
+      assert.equal((await sql.query(statement, input)).rows[0].reconciled, true);
+      assert.equal((await sql.query(statement, input)).rows[0].reconciled, false);
+      assert.deepEqual(
+        (
+          await sql.query(
+            "select outcome, evidence_reference from private.delivery_reconciliation_audit where message_id = $1",
+            [uncertain.id],
+          )
+        ).rows,
+        [{ outcome: "failed", evidence_reference: input[1] }],
+      );
+      await sql.query("select private.delivery_publication_batch()");
+      assert.equal(
+        (await sql.query("select * from private.delivery_claim($1)", [uncertain.id])).rows.length,
+        0,
+      );
+    },
   );
 });

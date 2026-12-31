@@ -23,4 +23,4 @@ Phase 5 retires frontend Google credential handling and the temporary bridge. It
 
 ## Delivery follow-up
 
-Phase 11 retains rolling-window quotas, scheduling, retry rules and operator resolution of uncertain submissions. Before production, verify sustained AOF rewrite behavior at the target EC2 memory budget and the production network and credentials. [EC2 runbook](DELIVERY_REDIS.md)
+Phase 11 retains scheduling, retry rules, provider-directed waits and release verification of the local quota and operator reconciliation changes. Before production, verify sustained AOF rewrite behavior at the target EC2 memory budget and the production network and credentials. [Phase 11 progress](phases/phase-11-progress.md) · [EC2 runbook](DELIVERY_REDIS.md)
