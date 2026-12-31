@@ -39,16 +39,17 @@ node -e "require('node:fs').writeFileSync('.env.generated-key.local', 'GMAIL_ENC
 External Google OAuth projects in Testing mode typically issue Gmail refresh tokens that expire after seven days. Restrict test users to the authorized accounts and complete the applicable Google consent and verification requirements before public release. [Google OAuth token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
 ## Development and checks
 
-Use Node.js 24.15.0 and its bundled npm to reproduce CI for both packages. Each package has lint, typecheck, format verification, tests, and a production build. The [testing guide](docs/TESTING.md) covers package-specific commands, browser and security checks, and the frontend/backend contract suite.
+Use Node.js 24.15.0 and its bundled npm to reproduce CI for all three packages. Each package has lint, typecheck, format verification, tests, and a production build. The [testing guide](docs/TESTING.md) covers package-specific commands, browser and security checks, and the frontend/backend contract suite.
 
 ## Repository guide
 
 - `frontend/` holds the Next.js app, npm tooling, and tests.
 - `backend/` holds the independently installable Express app, OpenAPI contract, and HTTP tests.
+- `worker/` holds the independent BullMQ consumer and its own npm tooling. [Worker commands](worker/README.md)
 - `supabase/migrations/` holds the schema and permissions for a fresh application database. [Database requirements](docs/DATABASE.md)
 - `docs/` holds [architecture](docs/ARCHITECTURE.md), [status](docs/PROJECT_STATUS.md), [roadmap](docs/ROADMAP.md), [conventions](docs/CONVENTIONS.md), [UI standards](docs/UI_UX.md), [technical debt](docs/TECHNICAL_DEBT.md), [security](docs/SECURITY.md), and [CI](docs/CI.md) guidance.
 - [AGENTS.md](AGENTS.md) and the [handoff](docs/HANDOFF.md) guide coding sessions. The [product requirements](docs/PRODUCT_REQUIREMENTS.md) track scope and open decisions.
 
 ### Campaign delivery development
 
-Phase 10 runs Redis on the existing AWS EC2 instance. Use the Windows SSM tunnel and the separate local BullMQ worker. See [EC2 Redis setup](docs/DELIVERY_REDIS.md) and [Phase 10 verification](docs/phases/phase-10-progress.md).
+Open the existing EC2 SSM tunnel and start Next.js, Express, and the worker in separate terminals. Keep delivery disabled against any database that lacks the Phase 10 migration. [Exact startup commands](docs/DELIVERY_REDIS.md#windows-development) · [Phase 10 verification](docs/phases/phase-10-completion.md)

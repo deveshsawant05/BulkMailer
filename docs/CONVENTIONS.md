@@ -32,11 +32,12 @@ Use names such as `campaignDraft` or `oauthResponse` when `data`, `temp`, or `ha
 | [`frontend/src/lib/`](../frontend/src/lib/) | Shared helpers and external integration adapters. Keep dedicated integration code in a named folder, as with `supabase/` and `gmail/`. |
 | [`frontend/`](../frontend/) | Next.js, TypeScript, lint, formatting, and package configuration. Keep repository-wide editor and Git settings at the root. |
 | [`backend/`](../backend/) | Express application, runtime config, middleware, feature modules, HTTP contract, and tests. Keep its npm install and lockfile independent. |
+| [`worker/`](../worker/) | Independent npm package for BullMQ consumption and the authenticated internal Express client. Keep its own runtime configuration, tests and lockfile. |
 | [`supabase/migrations/`](../supabase/migrations/) and `docs/` | Versioned database schema and engineering documentation, respectively. |
 
 As features grow, group their components, domain types, validation, and server-side rules by feature. Keep types close to their consumers and move them to a shared module only when multiple consumers need the same contract. Place feature tests near the code they verify once the test layout is approved, with cross-feature smoke tests in the agreed frontend test location. Create directories when they have a clear owner and actual content.
 
-The Express service establishes the backend boundary. Existing Next.js data paths move in their approved feature phases. Future workers use authenticated backend interfaces.
+The Express service establishes the backend boundary. Existing Next.js data paths move in their approved feature phases. The worker uses authenticated backend interfaces and imports only its own modules and installed dependencies.
 
 ## Responsibilities and imports
 
@@ -68,7 +69,7 @@ The Express service establishes the backend boundary. Existing Next.js data path
 ## Comments, dependencies, and formatting
 
 - Explain the reason for a non-obvious constraint, security assumption, provider limitation, business rule, or intentional compatibility exception. Record longer-lived work in the technical debt register planned for Phase 1.6.
-- Use npm and maintain the [frontend](../frontend/package-lock.json) and [backend](../backend/package-lock.json) lockfiles. Justify each dependency and keep upgrades scoped to the task.
+- Use npm and maintain the [frontend](../frontend/package-lock.json), [backend](../backend/package-lock.json), and [worker](../worker/package-lock.json) lockfiles. Justify each dependency and keep upgrades scoped to the task.
 - Prettier formats the scoped files, ESLint checks code quality and framework rules, and TypeScript checks types. Use [the Prettier config](../frontend/.prettierrc.json), [the ignore file](../frontend/.prettierignore), [ESLint config](../frontend/eslint.config.mjs), [EditorConfig](../.editorconfig), and [Git attributes](../.gitattributes). Keep formatter exceptions local and document why the original behavior requires one.
 
 ## Verification

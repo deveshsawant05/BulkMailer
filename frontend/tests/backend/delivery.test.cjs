@@ -1,7 +1,9 @@
 const assert = require("node:assert/strict");
 const { readFileSync, readdirSync } = require("node:fs");
 const { join } = require("node:path");
-const { createServer } = require("node:net");
+const { createServer, connect } = require("node:net");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
 const { test } = require("node:test");
 const { Pool } = require("../../../backend/node_modules/pg");
@@ -12,7 +14,6 @@ const { openDelivery } = require("../../../backend/dist/modules/delivery/runtime
 const {
   deliveryConnection,
   deliveryQueue,
-  deliveryWorker,
 } = require("../../../backend/dist/modules/delivery/queue.js");
 const { listen } = require("../../../backend/tests/fixtures/loopback.cjs");
 const { seal } = require("../../../backend/dist/modules/gmail/secrets.js");
@@ -174,16 +175,39 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
   let publisher;
   let worker;
   let queue;
+  let workerExit;
+  let proxy;
+  const redisSockets = new Set();
   t.after(async () => {
-    await worker?.close();
-    await publisher?.close();
-    if (queue) {
-      await queue.waitUntilReady();
-      await queue.obliterate();
-      await queue.close();
+    let shutdown;
+    try {
+      if (worker?.connected) worker.send("shutdown");
+      if (workerExit) {
+        const timeout = setTimeout(() => worker.kill(), 5000);
+        try {
+          shutdown = await workerExit;
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+    } finally {
+      for (const socket of redisSockets) socket.destroy();
+      proxy?.close();
+      try {
+        await publisher?.close();
+        if (queue) {
+          try {
+            await queue.obliterate({ force: true });
+          } finally {
+            await queue.close();
+          }
+        }
+      } finally {
+        await next;
+        await (port ? sql.end() : sql.close());
+      }
     }
-    await next;
-    await (port ? sql.end() : sql.close());
+    if (workerExit) assert.deepEqual(shutdown, [0, null]);
   });
   async function request(path, userId, body) {
     return fetch(origin + "/api/v1/" + path, {
@@ -333,6 +357,7 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
     });
   assert.equal((await internal(accepted.id, "invalid")).status, 401);
   assert.equal((await internal(accepted.id, secret, "production")).status, 403);
+  assert.equal((await internal("invalid", secret)).status, 400);
   await sql.query(
     "insert into public.recipient_suppressions(user_id,email,reason) values ($1,'blocked@example.test','manual')",
     [owner],
@@ -411,8 +436,48 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
     await sql.query("update private.delivery_messages set publication_due=now() where id=$1", [
       accepted.id,
     ]);
-    worker = deliveryWorker(settings, origin, secret);
-    worker.on("error", () => {});
+    // Drop only the fixture worker's Redis sockets and keep the shared SSM tunnel open.
+    let interrupted = false;
+    proxy = createServer((socket) => {
+      if (interrupted) {
+        socket.destroy();
+        return;
+      }
+      const upstream = connect(settings.connection.port, "127.0.0.1");
+      redisSockets.add(socket);
+      socket.on("close", () => {
+        redisSockets.delete(socket);
+        upstream.destroy();
+      });
+      socket.on("error", () => socket.destroy());
+      upstream.on("close", () => socket.destroy());
+      upstream.on("error", () => upstream.destroy());
+      socket.pipe(upstream).pipe(socket);
+    });
+    await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    worker = spawn(
+      process.execPath,
+      ["--require", join(__dirname, "delivery-worker-signal.cjs"), "dist/delivery-worker.js"],
+      {
+        cwd: join(__dirname, "../../../worker"),
+        env: {
+          BULKMAILER_DELIVERY_ENVIRONMENT: "development",
+          BULKMAILER_DELIVERY_NAMESPACE: settings.prefix,
+          BULKMAILER_DELIVERY_BACKEND_ORIGIN: origin,
+          BULKMAILER_DELIVERY_INTERNAL_SECRET: secret,
+          BULKMAILER_REDIS_PASSWORD: settings.connection.password,
+          BULKMAILER_REDIS_TUNNEL_PORT: String(proxy.address().port),
+        },
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
+      },
+    );
+    workerExit = once(worker, "exit");
+    for (let attempt = 0; attempt < 120 && redisSockets.size < 2; attempt++) await delay(100);
+    assert.ok(redisSockets.size >= 2, "worker establishes both Redis connections");
+    interrupted = true;
+    for (const socket of redisSockets) socket.destroy();
+    await delay(1250);
+    interrupted = false;
     await queue.resume();
     publisher = openDelivery(env, writer, logger);
     for (let attempt = 0; attempt < 30; attempt++) {
@@ -420,6 +485,18 @@ test("synthetic campaign launch, owner progress, and durable submission protecti
       if (data?.counts.accepted === 1 && data.counts.blocked === 1) break;
       await delay(500);
     }
+    // Re-enqueue a completed message to test idempotency through the independent worker.
+    await publisher.close();
+    publisher = undefined;
+    for (let attempt = 0; attempt < 30 && (await queue.getJob(accepted.id)); attempt++)
+      await delay(250);
+    assert.equal(await queue.getJob(accepted.id), undefined);
+    await queue.pause();
+    await queue.add("process", { id: accepted.id }, { jobId: accepted.id, removeOnFail: false });
+    await queue.resume();
+    for (let attempt = 0; attempt < 30 && (await queue.getJob(accepted.id)); attempt++)
+      await delay(250);
+    assert.equal(await queue.getJob(accepted.id), undefined);
   } else {
     assert.deepEqual(
       (await sql.query("select * from private.delivery_publication_batch()")).rows

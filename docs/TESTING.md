@@ -92,11 +92,14 @@ Workspace Chromium runs use signed-in synthetic provider fixtures. The migrated 
 
 ## Phase 10 delivery
 
-The default cross-service test exercises delivery through synthetic provider fixtures and a disposable database without Redis. To run actual EC2 Redis integration, open the SSM tunnel, build the backend and run the following in `frontend/`.
+Run `npm test` in `worker/` for compiled worker tests covering job validation, the internal HTTP contract and configuration. Default CI uses synthetic fixtures without Redis.
+
+For the opt-in end-to-end check, open the [SSM tunnel](DELIVERY_REDIS.md#windows-development), install dependencies and run `npm run build` in both `backend/` and `worker/`. Configure `worker/.env.local`, then run from `frontend/`.
 
 ```powershell
 $env:BULKMAILER_TEST_EC2_REDIS='1'
-node --env-file=../backend/.env.delivery-worker.local --test tests/backend/delivery.test.cjs
+node --env-file=../worker/.env.local --test tests/backend/delivery.test.cjs
+Remove-Item Env:BULKMAILER_TEST_EC2_REDIS
 ```
 
-Use `BULKMAILER_TEST_DELIVERY_POSTGRES_PORT` only for a fresh disposable PostgreSQL cluster with the test fixture database and synthetic login. The test creates schemas and roles. The Redis test uses a randomized development queue and cleans up that queue only. `backend/tests/delivery-redis.probe.mjs` provides a standalone EC2 Redis worker HTTP-contract probe. [EC2 setup](DELIVERY_REDIS.md)
+The test starts the compiled worker as a separate process with scoped credentials and talks to an Express fixture in the test process. It isolates a randomized development namespace, interrupts the worker's own Redis connections to verify recovery, and exercises the graceful shutdown handler through a signal fixture. The worker consumes jobs from EC2 Redis, and the fixture uses synthetic provider responses and disposable in-memory PostgreSQL by default. Set `BULKMAILER_TEST_DELIVERY_POSTGRES_PORT` only for a fresh disposable PostgreSQL cluster with the fixture database and synthetic login. The test creates schemas and roles.

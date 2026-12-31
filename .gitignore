@@ -4,6 +4,7 @@
 /node_modules
 /frontend/node_modules/
 /backend/node_modules/
+/worker/node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -28,6 +29,7 @@
 /build
 /frontend/build/
 /backend/dist/
+/worker/dist/
 
 # misc
 .DS_Store
@@ -43,6 +45,7 @@ yarn-error.log*
 .env*
 !/frontend/.env.example
 !/backend/.env.example
+!/worker/.env.example
 
 # vercel
 .vercel

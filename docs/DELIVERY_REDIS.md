@@ -24,7 +24,15 @@ Put the official signed Session Manager plugin on the PowerShell session PATH. R
 aws ssm start-session --profile relay --region ap-southeast-2 --target i-044dc9891a45c4179 --document-name AWS-StartPortForwardingSession --parameters 'portNumber=6379,localPortNumber=16379'
 ```
 
-Set the Redis credential, development namespace and independent service secret in the private backend environment and a separate ignored worker environment file. Copy only the worker connection variables from [the environment example](../backend/.env.example). Preserve the verified Supabase CA in `NODE_EXTRA_CA_CERTS` before Node starts. After the delivery migration is present, enable synthetic mode in Express. From `backend/`, build and run `node --env-file=.env.delivery-worker.local dist/delivery-worker.js`. The worker file contains no PostgreSQL, Gmail or AWS credentials. [Opt-in integration test](TESTING.md#phase-10-delivery)
+Run each application from the repository root in a separate terminal after installing with `npm ci` in each directory.
+
+| Terminal | Commands from the repository root |
+| --- | --- |
+| Next.js | `Set-Location frontend` then `npm run dev -- --hostname 127.0.0.1 --port 3000` |
+| Express | `Set-Location backend` then `npm run dev` |
+| BullMQ worker | `Set-Location worker` then `npm run dev` |
+
+Configure [Express](../backend/.env.example) in `backend/.env` and [the worker](../worker/.env.example) in `worker/.env.local`. Match the Redis password, namespace and dedicated internal secret. If migrating an existing worker configuration, copy only those settings and the other variables listed in the worker example. Preserve the verified Supabase CA in `NODE_EXTRA_CA_CERTS` before starting Express. Use synthetic mode only after the delivery migration is present. Run `npm run build` and `npm start` in `worker/` for compiled startup. [Opt-in integration test](TESTING.md#phase-10-delivery)
 
 ## Phase 12 transition
 

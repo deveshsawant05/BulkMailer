@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'supabase/migrations/**'
       - 'frontend/src/lib/backend/**'
       - 'frontend/src/lib/config/public*'
       - 'frontend/src/lib/supabase/server.ts'

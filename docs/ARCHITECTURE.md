@@ -46,9 +46,15 @@ The authenticated recipient page and campaign workbook call Next server actions.
 
 Draft snapshots retain independent string data and template mappings. Autosave submits a revision-checked transaction. The recipient preview reads the persisted row and the current independent template snapshot and calls the existing context-aware renderer. The browser displays sanitized HTML in the Phase 6 sandboxed iframe with only the configured managed image origin allowed by default.
 
+## Application layout
+
+The permanent repository layout has three independent npm applications at the root. `frontend/` runs Next.js, `backend/` runs Express and owns authoritative business operations, and `worker/` runs the BullMQ consumer. Each owns its dependencies, environment, build and executable. The worker consumes opaque UUIDs and uses the authenticated internal Express API. Keep the consumer out of Express and keep other applications’ source, build artifacts and private credentials out of the worker package.
+
 ## Approved future direction
 
-The frontend is intended for Vercel. The Express service will take ownership of migrated business rules, database access, and credentials. EC2 behind Nginx and Docker Compose are the approved deployment direction. Isolated workers will use authenticated backend interfaces. Redis and BullMQ provide development delivery through EC2 and a separate local worker. Future MCP access is optional. Production proxy topology and deployment remain later-phase work. See [the Phase 2 decision record](decisions/0002-express-backend-foundation.md).
+The frontend is intended for Vercel. The Express service will take ownership of migrated business rules, database access, and credentials. EC2 behind Nginx and Docker Compose are the approved deployment direction. Isolated workers will use authenticated backend interfaces. Redis and BullMQ provide development delivery through EC2 and a separate local worker.
+
+Future MCP access is optional. Production proxy topology and deployment remain later-phase work. See [the Phase 2 decision record](decisions/0002-express-backend-foundation.md).
 
 ## Object storage
 

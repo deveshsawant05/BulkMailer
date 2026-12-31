@@ -6,7 +6,7 @@ BulkMailer is a pre-release app for preparing personalized email campaigns. The 
 | --- | --- |
 | Campaign management | Phase 9 development acceptance is complete, including hosted ownership, restricted roles, PostgREST denial and concurrent saves. [Phase 9 verification](phases/phase-9-progress.md) |
 | Campaign attachments | Phase 8 development acceptance is complete. Private Sydney S3, spreadsheet mapping, hosted isolation and quota concurrency passed. Development Supabase records migration `20261229000800`. [Phase 8 evidence](phases/phase-8-progress.md) |
-| Repository and tooling | Independent npm packages for Next.js in `frontend/` and Express in `backend/`. New TypeScript modules use strict checks. |
+| Repository and tooling | Independent npm packages for Next.js in `frontend/`, Express in `backend/`, and BullMQ consumption in `worker/`. New TypeScript modules use strict checks. |
 | Recipients and personalization | Phase 7 development acceptance is complete for owned contacts, lists, tags, custom fields, CSV workflows and independent draft workbooks. Development Supabase records migration `20261229000700`. [Phase 7 evidence](phases/phase-7-completion.md) |
 | Templates and campaign drafts | Phase 6 development acceptance is complete. The development database has the Phase 6 migration. [Phase 6 evidence](phases/phase-6-completion.md) |
 | Sign-in and Gmail connection | Phase 3 implements email registration, password sign-in, Google PKCE, link-based signup verification and recovery, and local/global logout. Phase 5 implements separate Gmail sender authorization, verification and owned connection management. Follow the [security register](SECURITY_FINDINGS.md) for hosted verification and release gaps. |

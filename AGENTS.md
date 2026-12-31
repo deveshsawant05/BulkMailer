@@ -41,6 +41,10 @@ Return one consolidated completion report per phase where practical.
 
 Never treat execution efficiency as permission to skip security verification, conceal failures or exceed the owner's authorization.
 
+## Permanent application boundaries
+
+Keep three independent root-level npm applications. `frontend/` runs Next.js, `backend/` runs Express and owns business operations, and `worker/` runs the BullMQ consumer. Each owns its lockfile, runtime configuration, build, and entry point. Keep the worker outside Express and connect it through the authenticated internal HTTP API.
+
 ## Phase 10 delivery
 
 Redis runs exclusively on the authorized EC2 host, including development. Use a loopback SSM tunnel for local Express and the separate BullMQ worker. PostgreSQL remains the delivery authority. Give the worker only Redis credentials, the development namespace, the internal Express endpoint and its dedicated service secret. [EC2 runbook](docs/DELIVERY_REDIS.md)

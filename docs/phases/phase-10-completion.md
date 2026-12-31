@@ -2,6 +2,14 @@
 
 **Verdict: open.** Development delivery and EC2 Redis have been exercised with synthetic provider responses. Hosted Supabase acceptance and the owner-approved live Gmail submission are still required.
 
+## Worker package correction
+
+The BullMQ consumer now runs from the independent root-level `worker/` package with its own lockfile, development environment and quality workflow. Express keeps the queue producer, durable publication, authenticated internal API, PostgreSQL and provider operations. Both packages pin BullMQ and ioredis. The worker accepts opaque UUID jobs and receives scoped Redis and HTTP service configuration. [Startup commands](../DELIVERY_REDIS.md#windows-development)
+
+The correction passed worker installation, standalone production build, types, lint, formatting, two worker tests and the dependency audit. Express passed production compilation, lint, formatting and 33 tests. The offline cross-service suite passed 15 tests with two optional PostgreSQL probes skipped.
+
+The new compiled worker, running in a separate process from the Express fixture, consumed real BullMQ jobs through EC2 Redis over SSM. The synthetic fixture passed authentication, input validation, job republication, duplicate protection, recovery after dropping the worker's Redis connections, and graceful shutdown through the signal fixture. This rerun used disposable in-memory PostgreSQL. The earlier PostgreSQL 17 and EC2 infrastructure evidence below still applies.
+
 ## Verified
 
 - The existing Sydney EC2 instance hosts Redis 7.4.11 with an authenticated, loopback-only service and EBS-backed AOF. A test key survived a Redis container restart. Anonymous access and an out-of-namespace key request were denied. A public port 6379 connection failed. The same BullMQ worker processed jobs before and after closing and reopening the SSM tunnel. [EC2 configuration and costs](../DELIVERY_REDIS.md)

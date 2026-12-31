@@ -30,4 +30,4 @@ Phase 6 development acceptance is complete. The main hardening checkpoint is `b0
 
 ## Phase 10 in progress
 
-EC2 Redis is deployed on the existing Sydney instance with loopback SSM. The opt-in producer and separate worker use the private delivery migration and shared MIME/provider engine. Keep delivery disabled against hosted Supabase until the migration is applied. Hosted administrator access and exact live Gmail approval are pending. [Phase 10 progress](phases/phase-10-progress.md)
+EC2 Redis is deployed on the existing Sydney instance with loopback SSM. The opt-in producer runs in `backend/`. Start the independent BullMQ consumer from `worker/` with `npm run dev` and its own `.env.local`. Express owns the private delivery migration and MIME/provider engine. Keep delivery disabled against hosted Supabase until the migration is applied. Hosted administrator access and exact live Gmail approval are pending. [Phase 10 verification](phases/phase-10-completion.md)
