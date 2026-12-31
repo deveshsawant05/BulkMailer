@@ -64,7 +64,7 @@ export function openPersistence(env: NodeJS.ProcessEnv, poolError: () => void) {
       connectionTimeoutMillis: 3000,
       statement_timeout: 5000,
       query_timeout: 6000,
-      max: 4,
+      max: env.NODE_ENV === "production" ? 2 : 4,
     };
   }
 

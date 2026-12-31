@@ -516,6 +516,7 @@ export function mountDeliveryExecution(
     storage?: AttachmentStorage;
     logger: Logger;
     syntheticRequest?: typeof fetch;
+    admitHeavyOperation?: () => () => void;
     live?: LiveApproval;
   },
 ) {
@@ -552,6 +553,7 @@ export function mountDeliveryExecution(
     if (active >= 2) throw new ApiError("DEPENDENCY_UNAVAILABLE");
 
     const id = checked(messageId, request.params.id);
+    const release = options.admitHeavyOperation?.();
     active++;
     try {
       const [row] = await deliveryQuery(
@@ -665,6 +667,7 @@ export function mountDeliveryExecution(
       response.status(204).end();
     } finally {
       active--;
+      release?.();
     }
   });
 }

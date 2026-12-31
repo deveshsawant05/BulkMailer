@@ -36,7 +36,8 @@ services:
         bind:
           create_host_path: false
     networks: [web, egress, queue]
-    mem_limit: 640m
+    mem_limit: 384m
+    memswap_limit: 384m
     stop_grace_period: 30s
 
   worker:
@@ -48,9 +49,11 @@ services:
         required: false
     environment:
       BULKMAILER_DELIVERY_ENVIRONMENT: deployed
+      BULKMAILER_DELIVERY_CONCURRENCY: "1"
       BULKMAILER_DELIVERY_BACKEND_ORIGIN: http://backend:4000
     networks: [queue]
-    mem_limit: 128m
+    mem_limit: 96m
+    memswap_limit: 96m
     stop_grace_period: 100s
 
   nginx:
@@ -67,7 +70,8 @@ services:
       - /etc/bulkmailer/tls:/etc/bulkmailer/tls:ro
       - /var/lib/bulkmailer/acme:/var/www/acme:ro
     networks: [web, ingress]
-    mem_limit: 64m
+    mem_limit: 32m
+    memswap_limit: 32m
     stop_grace_period: 30s
 
 networks:

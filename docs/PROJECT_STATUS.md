@@ -51,4 +51,4 @@ Phase 10 development delivery is behind opt-in configuration. The existing EC2 i
 
 ## Phase 12 local preparation
 
-Independent container builds, temporary storage credentials, maintenance units and gated ECR publishing are prepared locally. Direct transfer and durable delivery environment isolation passed local checks. The existing t3.small resize is the preferred acceptance candidate, subject to owner approval and a combined workload test. Live IAM, ingress, restricted deployment, capacity and recovery acceptance remain open. Connect `bulkmailer.tech` after restricted acceptance. See [the Phase 12 checkpoint](phases/phase-12-progress.md).
+The owner retained the existing Sydney t3.micro and Vercel Hobby for eligible non-commercial development acceptance. Combined capacity and hosted acceptance remain open. Public commercial release requires a commercially eligible Vercel plan or owner approval to evaluate an eligible alternative host. Direct file transfers and durable execution isolation passed locally. Connect the apex only after restricted hosted acceptance. [Phase 12 verification](phases/phase-12-progress.md)

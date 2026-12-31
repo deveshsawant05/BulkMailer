@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { finished } from "node:stream/promises";
 import { raw, type Router } from "express";
 import { z } from "zod";
 import { ApiError, parseJsonBody } from "../../middleware/errors.ts";
@@ -94,6 +95,7 @@ export function campaignAttachmentRoutes(
   verifyUser: VerifyUser,
   storage?: AttachmentStorage,
   fileTransferOrigin?: string,
+  admitHeavyOperation?: () => () => void,
 ) {
   const path = "/campaigns/:id/attachments";
   const content = path + "/:file/content";
@@ -273,6 +275,7 @@ export function campaignAttachmentRoutes(
     } catch {
       throw new ApiError("VALIDATION_ERROR");
     }
+    const release = admitHeavyOperation?.();
     active++;
     try {
       await new Promise<void>((resolve, reject) =>
@@ -337,6 +340,7 @@ export function campaignAttachmentRoutes(
         .json({ data: { id: file } });
     } finally {
       active--;
+      release?.();
     }
   });
 
@@ -377,6 +381,7 @@ export function campaignAttachmentRoutes(
       throw new ApiError("UNAUTHENTICATED");
     if (!storage) throw new ApiError("DEPENDENCY_UNAVAILABLE");
     if (active >= 3) throw new ApiError("DEPENDENCY_UNAVAILABLE");
+    const release = admitHeavyOperation?.();
     active++;
     try {
       const metadata = await asOwner(database, owner, async (query) => {
@@ -408,9 +413,16 @@ export function campaignAttachmentRoutes(
         "Referrer-Policy": "no-referrer",
       });
       if (!preview) response.attachment(metadata.filename).type("application/octet-stream");
-      response.send(bytes);
+      if (release) {
+        const drained = finished(response, { cleanup: true }).catch(() => {});
+        response.send(bytes);
+        await drained;
+      } else {
+        response.send(bytes);
+      }
     } finally {
       active--;
+      release?.();
     }
   });
 }

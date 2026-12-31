@@ -47,15 +47,16 @@ export function openAttachmentStorage(env: NodeJS.ProcessEnv): AttachmentStorage
         abortSignal: AbortSignal.timeout(15000),
       });
       if (!object.Body) throw new Error("Attachment content unavailable");
-      const chunks: Buffer[] = [];
+      const bytes = Buffer.alloc(size);
       let received = 0;
       for await (const chunk of object.Body.transformToWebStream()) {
+        if (received + chunk.byteLength > size)
+          throw new Error("Attachment is larger than its reservation");
+        bytes.set(chunk, received);
         received += chunk.byteLength;
-        if (received > size) throw new Error("Attachment is larger than its reservation");
-        chunks.push(Buffer.from(chunk));
       }
       if (received !== size) throw new Error("Attachment size mismatch");
-      return Buffer.concat(chunks, size);
+      return bytes;
     },
     async remove(key) {
       await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }), {

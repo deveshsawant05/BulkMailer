@@ -16,6 +16,18 @@ import type { LiveApproval } from "./modules/delivery/live-approval.ts";
 import { mountDeliveryExecution, type DeliveryEnvironment } from "./modules/delivery/runtime.ts";
 import { health } from "./modules/health/health.ts";
 
+// Share one slot across file bodies, image decoding and MIME preparation on the deployed host.
+function singleOperation() {
+  let busy = false;
+  return () => {
+    if (busy) throw new ApiError("RESOURCE_BUSY");
+    busy = true;
+    return () => {
+      busy = false;
+    };
+  };
+}
+
 export function createApp({
   verifyUser,
   logger = createLogger(),
@@ -46,6 +58,7 @@ export function createApp({
   restrictedOwnerId?: string;
 }) {
   const app = express();
+  const admitHeavyOperation = deliveryEnvironment === "deployed" ? singleOperation() : undefined;
   app.disable("x-powered-by");
   app.disable("trust proxy");
   app.disable("etag");
@@ -76,6 +89,7 @@ export function createApp({
       syntheticRequest: deliverySyntheticRequest,
       storage: attachmentStorage,
       logger,
+      admitHeavyOperation,
     });
   }
   if (database)
@@ -90,6 +104,7 @@ export function createApp({
         deliveryEnvironment === "development" ? deliveryLive : undefined,
         deliveryEnvironment,
         fileTransferOrigin,
+        admitHeavyOperation,
       ),
     );
 

@@ -50,6 +50,7 @@ const apiErrors = {
   PAYLOAD_TOO_LARGE: { status: 413, message: "Request body is too large." },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, message: "Unsupported request body encoding." },
   INTERNAL_ERROR: { status: 500, message: "Unexpected server error." },
+  RESOURCE_BUSY: { status: 503, message: "File processing is busy. Try again shortly." },
   DEPENDENCY_UNAVAILABLE: {
     status: 503,
     message: "A required service is temporarily unavailable.",
@@ -103,6 +104,7 @@ export function handleErrors(logger: Logger): ErrorRequestHandler {
       return;
     }
 
+    if (code === "RESOURCE_BUSY") response.setHeader("Retry-After", "2");
     if (status === 401) response.setHeader("WWW-Authenticate", 'Bearer realm="bulkmailer"');
     response.setHeader("Cache-Control", "no-store");
     response.status(status).json({ error: { code, message }, requestId });

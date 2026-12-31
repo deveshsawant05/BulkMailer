@@ -86,6 +86,7 @@ export function dataRoutes(
   deliveryLive?: LiveApproval,
   deliveryEnvironment: DeliveryEnvironment = "development",
   fileTransferOrigin?: string,
+  admitHeavyOperation?: () => () => void,
 ) {
   const router = Router();
   const route: OwnerRoute = (operation) => async (request, response) => {
@@ -115,6 +116,7 @@ export function dataRoutes(
     verifyUser,
     attachmentStorage,
     fileTransferOrigin,
+    admitHeavyOperation,
   );
 
   const imageSize = z.strictObject({ size: z.number().int().min(1).max(maxImageBytes) });
@@ -137,6 +139,7 @@ export function dataRoutes(
     if (!imageStorage) throw new ApiError("DEPENDENCY_UNAVAILABLE");
     if (!request.is("application/octet-stream")) throw new ApiError("UNSUPPORTED_MEDIA_TYPE");
     if (activeUploads >= 3) throw new ApiError("DEPENDENCY_UNAVAILABLE");
+    const release = admitHeavyOperation?.();
     activeUploads++;
     raw({ type: "application/octet-stream", limit: maxImageBytes, inflate: false })(
       request,
@@ -144,12 +147,14 @@ export function dataRoutes(
       (error?: unknown) => {
         if (error) {
           activeUploads--;
+          release?.();
           return next(error);
         }
         uploadImage(database, imageStorage, owner, request.body, grant?.consume)
           .then((data) => response.set("Cache-Control", "no-store").json({ data }), next)
           .finally(() => {
             activeUploads--;
+            release?.();
           });
       },
     );

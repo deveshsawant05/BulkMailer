@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import sharp from "sharp";
 import { createApp } from "./app.ts";
 import { ConfigurationError, readConfig } from "./config/env.ts";
 import { createLogger } from "./lib/logger.ts";
@@ -24,6 +25,10 @@ function start() {
     }
   }
   const config = readConfig(process.env);
+  if (process.env.NODE_ENV === "production") {
+    sharp.cache(false);
+    sharp.concurrency(1);
+  }
   const persistence = openPersistence(process.env, () =>
     logger.error({ event: "database_pool_error" }),
   );

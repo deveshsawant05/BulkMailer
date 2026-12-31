@@ -74,20 +74,19 @@ export async function validateAttachmentArchive(
         )
           throw new Error("Unsupported entry");
         const stream = await zip.openReadStreamPromise(entry);
-        const chunks: Buffer[] = [];
+        const payload = Buffer.alloc(entry.uncompressedSize);
         let received = 0;
         let checksum = 0;
         for await (const chunk of stream) {
-          const data = Buffer.from(chunk);
-          received += data.length;
-          checksum = crc32(data, checksum);
-          if (received > entry.uncompressedSize) throw new Error("Invalid entry size");
-          chunks.push(data);
+          if (!Buffer.isBuffer(chunk) || received + chunk.length > entry.uncompressedSize)
+            throw new Error("Invalid entry size");
+          checksum = crc32(chunk, checksum);
+          chunk.copy(payload, received);
+          received += chunk.length;
         }
         if (checksum !== entry.crc32 || received !== entry.uncompressedSize) {
           throw new Error("Invalid entry checksum or size");
         }
-        const payload = Buffer.concat(chunks, received);
         if (officeFormat && (suffix === ".xml" || suffix === ".rels")) {
           const xml = new TextDecoder("utf-8", { fatal: true }).decode(payload).trimStart();
           if (!xml.startsWith("<") || /<!DOCTYPE|<!ENTITY/.test(xml))

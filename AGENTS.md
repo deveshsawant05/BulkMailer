@@ -50,3 +50,5 @@ Keep three independent root-level npm applications. `frontend/` runs Next.js, `b
 Redis runs exclusively on the authorized EC2 host, including development. Use a loopback SSM tunnel for local Express and the separate BullMQ worker. PostgreSQL remains the delivery authority. Give the worker only Redis credentials, the development namespace, the internal Express endpoint and its dedicated service secret. [EC2 runbook](docs/DELIVERY_REDIS.md)
 
 Phase 12 deployment preparation is tracked in [the deployment runbook](docs/DEPLOYMENT.md). Preserve the existing Relay ingress and Redis data, and keep hosted delivery disabled until durable environment isolation and owner-controlled synthetic acceptance pass.
+
+The owner retained the existing Sydney t3.micro and Vercel Hobby for eligible non-commercial development acceptance. Combined capacity and hosted acceptance remain open. Public commercial release requires a commercially eligible Vercel plan or owner approval to evaluate an eligible alternative host. No resize, additional EC2 instance, paid Vercel plan or add-on is authorized.

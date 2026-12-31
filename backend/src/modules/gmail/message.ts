@@ -28,7 +28,7 @@ type Message = {
 
 const composer = nodemailer.createTransport({
   streamTransport: true,
-  buffer: true,
+  buffer: false,
   newline: "windows",
   disableFileAccess: true,
   disableUrlAccess: true,
@@ -87,7 +87,14 @@ export async function composeGmailMessage(
     })),
   });
   // Stream transport retains Bcc for Gmail's envelope processing.
-  const mime = result.message;
-  if (!Buffer.isBuffer(mime)) throw new Error("Expected buffered MIME");
-  return mime.length > gmailMimeLimit ? { error: "message_too_large" } : { mime };
+  // Accumulate into one bounded buffer instead of retaining chunks and concatenating them.
+  const mime = Buffer.allocUnsafe(gmailMimeLimit);
+  let length = 0;
+  for await (const chunk of result.message) {
+    if (!Buffer.isBuffer(chunk)) throw new Error("Expected MIME bytes");
+    if (length + chunk.length > gmailMimeLimit) return { error: "message_too_large" };
+    chunk.copy(mime, length);
+    length += chunk.length;
+  }
+  return { mime: mime.subarray(0, length) };
 }
