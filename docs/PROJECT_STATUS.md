@@ -55,4 +55,4 @@ The owner retained the existing Sydney t3.micro and Vercel Hobby for eligible no
 
 ## Phase 12 AWS activation status
 
-Partial AWS activation is complete. Host-side scoped session and synthetic S3 checks passed. Hosted application deployment, verification and combined t3.micro capacity remain open. Vercel eligibility, verified deployment protection and explicit push authorization remain pending. [Phase 12 evidence](phases/phase-12-progress.md#restricted-aws-activation)
+The authorized initial push, hosted Compose validation correction and runtime package updates are on remote `main`. Vercel anonymous protection, scoped AWS publishing, API DNS and trusted HTTPS passed. The API serves a temporary 503. Hosted migrations, application deployment, runtime acceptance and combined t3.micro capacity remain open. [Phase 12 evidence](phases/phase-12-progress.md#final-deployment-execution)

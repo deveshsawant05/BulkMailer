@@ -43,3 +43,11 @@ The owner retained the existing Sydney t3.micro and Vercel Hobby for eligible no
 ## Phase 12 restricted AWS activation
 
 Local resource optimization is checkpointed at `80033e8`. Private ECR, AWS OIDC trust, scoped temporary S3 roles and host metadata filtering are active. Both repositories are empty and the publisher has no permissions pending the GitHub environment gate. Retain Relay ingress and Redis data. Combined capacity, deployed isolation and synthetic delivery remain open. See the [activation checkpoint](DEPLOYMENT.md#restricted-aws-activation-checkpoint).
+
+## Phase 12 dashboard checkpoint
+
+The existing Vercel Hobby project uses All Deployments authentication, the frontend root, and a temporary automatic-build pause. GitHub saved the main-only branch rule on the new registry environment. Finish preflight before requesting push authorization. [Dashboard checkpoint](phases/phase-12-progress.md#cloud-activation-dashboard-checkpoint)
+
+## Phase 12 final deployment execution
+
+The authorized GitHub push and both ECR publishing runs passed. Remote `main` is at `ff1f490`, and EC2 pulled that revision's backend and worker images by digest. Reconcile the remaining image advisories before starting containers. API DNS and trusted HTTPS are active with a temporary 503. Supabase's Free plan has no managed backups. Resume with owner-provided private access to the existing Supabase database administrator connection, confirm verified TLS and ledger state, and establish the encrypted recovery export before applying either migration. The AWS browser session requires reauthentication for fresh console and billing checks. Keep Gmail sending and Vercel automatic builds paused. [Execution evidence](phases/phase-12-progress.md#final-deployment-execution)

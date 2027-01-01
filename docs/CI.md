@@ -1,6 +1,6 @@
 # Continuous integration
 
-These workflows verify source and dependencies. Public deployment remains gated by the [security register](SECURITY_FINDINGS.md). Hosted workflow execution requires an authorized push or manual dispatch and remains unverified.
+These workflows verify source and dependencies. Public deployment remains gated by the [security register](SECURITY_FINDINGS.md). Actual hosted runs for the Phase 12 push are recorded in the [verification report](phases/phase-12-progress.md).
 
 [`frontend-ci.yml`](../.github/workflows/frontend-ci.yml) runs on `main` pushes affecting frontend, Supabase, root quality configuration, or the workflow itself. Documentation-only edits do not schedule a frontend build. The workflow supports manual dispatch. It uses Ubuntu 24.04, Node.js 24.15.0, and npm with the frontend lockfile and npm download cache. The browser step runs `npm run build` in a disposable Next.js copy. The security suite builds separately to exercise both engines and negative cases. The default tests include in-memory PostgreSQL with RLS roles. The workflow uses synthetic settings and no production credentials.
 
@@ -19,3 +19,5 @@ For maintenance, use the official [workflow syntax](https://docs.github.com/en/a
 ## Phase 12 checks
 
 Deployment configuration has an independent workflow validating Actions syntax, shell syntax and the Compose model and building both Linux images locally on the runner. The manual ECR publishing workflow uses a guarded GitHub environment and AWS OIDC, and records the immutable image digests. Existing application checks run independently. [Activation requirements](DEPLOYMENT.md#registry-deployment-identities-and-rollout)
+
+The Ubuntu runner creates an empty required backend env fixture before validating the production Compose file. GitHub defaults to a read-only repository and packages token with PR creation and approval disabled. The registry environment accepts only `main` and requires the repository owner's review. Self-review is available for the sole owner. Administrator bypass was disabled. Both registry variables are set at environment scope. Only the manual publishing job requests an OIDC token.
