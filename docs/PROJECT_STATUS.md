@@ -56,3 +56,5 @@ The owner retained the existing Sydney t3.micro and Vercel Hobby for eligible no
 ## Phase 12 AWS activation status
 
 The authorized initial push, hosted Compose validation correction and runtime package updates are on remote `main`. Vercel anonymous protection, scoped AWS publishing, API DNS and trusted HTTPS passed. The API serves a temporary 503. Hosted migrations, application deployment, runtime acceptance and combined t3.micro capacity remain open. [Phase 12 evidence](phases/phase-12-progress.md#final-deployment-execution)
+
+The next immutable image publication is waiting for GitHub environment review. The hosted database recovery point requires the existing administrator credential or an owner-performed password rotation. [Runtime remediation and recovery evidence](phases/phase-12-progress.md#runtime-image-remediation)
