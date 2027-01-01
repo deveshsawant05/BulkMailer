@@ -44,6 +44,6 @@ Phase 10 development delivery uses EC2 Redis through a private SSM tunnel. Gmail
 
 Phase 12 local preparation and the remaining deployment gates are tracked in the [Phase 12 checkpoint](phases/phase-12-progress.md). The owner retained the existing Sydney t3.micro and Vercel Hobby for eligible non-commercial development acceptance. Combined capacity and hosted acceptance remain open. Public commercial release requires a commercially eligible Vercel plan or owner approval to evaluate an eligible alternative host.
 
-Restricted Phase 12 execution advanced through the authorized GitHub push and API DNS setup. Track hosted application acceptance in the [execution evidence](phases/phase-12-progress.md#final-deployment-execution). Apex activation requires separate owner approval.
+Restricted Phase 12 execution advanced through immutable image publication, a verified database recovery export and both hosted forward migrations. Track hosted application acceptance in the [execution evidence](phases/phase-12-progress.md#final-deployment-execution). Apex activation requires separate owner approval.
 
 The next rollout checkpoint is the encrypted Supabase recovery export and verification of the replacement runtime images. [Current execution evidence](phases/phase-12-progress.md#runtime-image-remediation)
