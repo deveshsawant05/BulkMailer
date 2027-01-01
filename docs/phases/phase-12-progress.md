@@ -142,3 +142,45 @@ ECR confirmed the exact published amd64 backend and worker digests contained the
 - **PASS** Capture-time inspection found no BulkMailer runtime sessions, no referenced image assets or attachment objects, and no Vault entries. The two existing S3 buckets had no versioning or lifecycle configuration. The database export does not recover external provider settings, OAuth encryption keys, or runtime credentials.
 - **PASS** Hosted migrations `20261229001200` and `20261229001201` and their ledger entries committed atomically. The checks preserved Auth identity and existing delivery inventory, confirmed transfer RLS and restricted privileges, and verified the deployed synthetic-only database constraint and immutable environment trigger. The application login accessed the grants table over verified TLS and the Gmail writer was denied. Anonymous PostgREST returned HTTP 406 `PGRST106` for the private grants and executions relations, and HTTP 404 `PGRST205` for a public grants lookup. Authenticated PostgREST and behavioral cross-environment checks against hosted synthetic fixtures remain unverified. The hosted executions table had no development row available for a rollback-only binding check.
 - **BLOCKED** SSM confirmed the Sydney host still runs healthy Relay backend and Redis containers plus Relay Caddy. The host had 511 MiB available RAM and 197 MiB of occupied swap in this idle sample. BulkMailer backend and worker runtime environment files were absent. The trusted API health URL returned HTTP 503. This sample does not establish combined capacity, AOF overhead, credential isolation, or application acceptance.
+
+## Trixie runtime evaluation
+
+**Verdict: Phase 12 is incomplete.** Both local Node 24.15.0 Trixie Slim Linux amd64 builds succeeded. They use official image index `sha256:291be77873bc04731968cacf82f0fcef17cee8cf200c6b6951e2bcab41560eb7`, with amd64 manifest `sha256:c8eb4212dae0c84f4f52d7b0b258244ce13e075e32d8560bf40232ee941e81a9`. Both stages use the same Debian release and Node version. Runtime packages were upgraded through the image's Trixie repositories. Both installed `libc6` and `libc-bin` at `2.41-12+deb13u6`.
+
+| Original glibc finding | Result in both candidates |
+| --- | --- |
+| [CVE-2026-84243](https://security-tracker.debian.org/tracker/CVE-2026-84243) | **PASS**. Debian fixes this in Trixie security at the installed version. |
+| [CVE-2026-146837](https://security-tracker.debian.org/tracker/CVE-2026-146837) | **BLOCKED**. Debian lists Trixie as vulnerable with no DSA. Trivy omitted it. |
+| [CVE-2026-146838](https://security-tracker.debian.org/tracker/CVE-2026-146838) | **BLOCKED**. Debian lists the installed version as vulnerable and Trivy flags both glibc packages. The image lists C, C.utf8 and POSIX locales. |
+
+Trivy initially reported one critical and 84 high package findings per image. The critical finding was CVE-2026-59873 in npm's bundled tar 7.5.11. Removing the unused global npm CLI and its dependency tree only in the final stage cleared all 32 bundled npm findings. Both resulting local runtimes have zero critical and 53 high package findings across 17 distinct Debian CVEs.
+
+| Debian source package | Remaining high CVEs in both local runtime scans |
+| --- | --- |
+| glibc | CVE-2026-146838 |
+| ncurses | CVE-2025-69720 |
+| sqlite3 | CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, CVE-2026-119586, CVE-2026-154739, CVE-2026-154740, CVE-2026-159452 |
+| systemd | CVE-2026-16742 |
+| acl | CVE-2026-54369 |
+| util-linux | CVE-2026-76642, CVE-2026-78408, CVE-2026-78409, CVE-2026-78410 |
+| dpkg | CVE-2026-91094 |
+| perl | CVE-2026-9538 |
+
+The smallest package remediation is a Debian-supported Trixie glibc update for both remaining CVEs. Runtime inventory and advisory-based applicability review remain necessary for other findings. The candidate Dockerfile changes were evaluated locally through stdin without changing the tracked release Dockerfiles. The local runtime indexes after omitting npm are `sha256:e659fdbfc26d6f261187531daf03e8b437526661506fd991bbf16ed73db361b7` for backend and `sha256:4941d21dcc011d58d67e9037af043703c175281867da22a605b6d230da6736ea` for worker.
+
+- **PASS** Node 24.15.0 Trixie amd64 test runs passed 39 backend and 3 worker tests using synthetic fixtures, including MIME construction, image normalization, worker internal request authentication headers and Express admission control.
+- **PASS** The first backend candidate returned HTTP 200 on its local health route, converted a synthetic 32×32 image to WebP, resolved synthetic AWS environment credentials and stopped on SIGTERM with exit 0 and no OOM. Startup memory was 53.23 MiB at a 384 MiB limit. Both runtime candidates ran as UID 1000.
+- **FAIL** The npm-free worker started at 35.68 MiB with a 96 MiB limit in a network-disabled container. When Redis was unreachable, it retried and exceeded the 10-second stop timeout, exiting 137 without OOM. Healthy Redis worker startup and graceful shutdown, BullMQ connectivity, verified PostgreSQL TLS and role-backed credential resolution remain unverified for the candidate.
+- **PASS** The existing Vercel Hobby project's production `BACKEND_BASE_URL` was saved as `https://api.bulkmailer.tech`. Vercel confirmed that a new deployment is needed. Section 4 permits the owner's stated personal development use. [Vercel terms](https://vercel.com/legal/terms#hobby-plan)
+- **BLOCKED** The API still returns maintenance HTTP 503. There are no new hosted application versions or ECR digests. The latest published images remain the `d195690` Bookworm pair recorded above. Deployed credential and Redis isolation, combined t3.micro capacity, file transfers, synthetic delivery, reboot, maintenance timers and compatible rollback remain unverified.
+- Local HEAD is `4bdaf36` with the evidence in the working tree. GitHub main remains `d195690`. All ten owner paths were preserved. Public release retains its commercial hosting eligibility, security register, provider and OAuth gates and separate domain activation approval.
+
+## Alpine runtime and worker shutdown
+
+The replacement candidate uses official Node `24.24.0-alpine3.25` in both build and runtime stages, pinned to index `sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f` and Linux amd64 manifest `sha256:315dfd2667ee8871f17e3ff68ceb3712a85c42f50356853103d1d341e7b5fb70`. The runtime updates Alpine packages and removes unused global npm tooling. The npm lockfiles and local Windows runtime requirements are preserved. Sharp loaded musl-native binaries and produced WebP as UID 1000. The two local Trivy scans reported zero critical or high findings. The selected runtime has no glibc or Debian package copies, so the prior Trixie glibc and other Debian findings do not apply to this candidate. Retain the Trixie inventory above as historical evidence and scan the actual ECR digests before activation.
+
+The worker starts graceful BullMQ close on the first signal, rejects new work, and disables Redis reconnect attempts after shutdown starts. It allows three seconds for idle shutdown and up to 92 seconds for active requests under the existing 100-second Compose allowance. At the deadline it aborts its local HTTP request, disconnects Redis and bounds process exit. PostgreSQL and Express still determine delivery eligibility and uncertain outcomes. Both signal handlers remain installed during shutdown.
+
+- **PASS** Linux Alpine test runs passed 39 backend and 4 worker tests. The worker regression sent SIGTERM and SIGINT with Redis unreachable and completed in about 3.3 seconds.
+- **PASS** An idle worker closed against existing EC2 Redis. A restarted worker processed an isolated synthetic job against a local HTTP fixture and drained with repeated shutdown requests. An Alpine worker without Redis stopped in about 3.9 seconds without an OOM.
+- **OPEN** EC2 read-only preflight found existing Relay and Redis healthy and the credential timer active. The release script, backend and worker environment files, ingress environment file and Nginx certificate paths were absent. The protected frontend waits for compatible API readiness.

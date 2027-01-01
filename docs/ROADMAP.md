@@ -47,3 +47,7 @@ Phase 12 local preparation and the remaining deployment gates are tracked in the
 Restricted Phase 12 execution advanced through immutable image publication, a verified database recovery export and both hosted forward migrations. Track hosted application acceptance in the [execution evidence](phases/phase-12-progress.md#final-deployment-execution). Apex activation requires separate owner approval.
 
 The next rollout checkpoint is the encrypted Supabase recovery export and verification of the replacement runtime images. [Current execution evidence](phases/phase-12-progress.md#runtime-image-remediation)
+
+## Phase 12 Trixie evaluation
+
+Node 24.24.0 Alpine 3.25 is the replacement runtime candidate. Both local image scans found zero critical or high findings, and the worker passed bounded shutdown checks. Verify the final immutable ECR digests before activation. The API remains in maintenance, and the Vercel Hobby project has the approved API origin saved. [Alpine and shutdown evidence](phases/phase-12-progress.md#alpine-runtime-and-worker-shutdown)

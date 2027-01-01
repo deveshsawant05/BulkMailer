@@ -13,22 +13,15 @@ try {
     origin.href !== origin.origin + "/"
   )
     throw new Error("Invalid worker origin");
-  const worker = deliveryWorker(
+  const { worker, shutdown } = deliveryWorker(
     settings,
     origin.origin,
     deliverySecret(process.env.BULKMAILER_DELIVERY_INTERNAL_SECRET),
   );
   worker.on("error", () => console.error("Delivery worker Redis error"));
   worker.on("failed", () => console.error("Delivery job failed"));
-  async function shutdown() {
-    try {
-      await worker.close();
-    } catch {
-      process.exitCode = 1;
-    }
-  }
-  process.once("SIGINT", () => void shutdown());
-  process.once("SIGTERM", () => void shutdown());
+  process.on("SIGINT", () => void shutdown());
+  process.on("SIGTERM", () => void shutdown());
 } catch {
   console.error("Delivery worker configuration rejected");
   process.exitCode = 1;

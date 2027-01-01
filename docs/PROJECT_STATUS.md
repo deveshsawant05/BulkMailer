@@ -58,3 +58,7 @@ The owner retained the existing Sydney t3.micro and Vercel Hobby for eligible no
 The authorized initial push, hosted Compose validation correction and runtime package updates are on remote `main`. Vercel anonymous protection, scoped AWS publishing, API DNS and trusted HTTPS passed. The API serves a temporary 503. Hosted migrations, application deployment, runtime acceptance and combined t3.micro capacity remain open. [Phase 12 evidence](phases/phase-12-progress.md#final-deployment-execution)
 
 The approved publisher produced both immutable replacement images, and the encrypted database recovery export passed an isolated restore. Supabase records migrations `20261229001200` and `20261229001201`. The remaining glibc runtime assessment and restricted application deployment are open. [Phase 12 recovery and migration evidence](phases/phase-12-progress.md#hosted-recovery-and-forward-migration)
+
+## Phase 12 Trixie evaluation
+
+Node 24.24.0 Alpine 3.25 is the replacement runtime candidate. Both local image scans found zero critical or high findings, and the worker passed bounded shutdown checks. Verify the final immutable ECR digests before activation. The API remains in maintenance, and the Vercel Hobby project has the approved API origin saved. [Alpine and shutdown evidence](phases/phase-12-progress.md#alpine-runtime-and-worker-shutdown)

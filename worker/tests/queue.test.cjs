@@ -1,7 +1,45 @@
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const { createServer } = require("node:net");
 const { test } = require("node:test");
 const { deliveryConnection, deliveryProcessor } = require("../dist/queue.js");
+
+test(
+  "repeated OS shutdown signals stop a worker that cannot connect to Redis",
+  {
+    skip: process.platform === "win32",
+    timeout: 9_000,
+  },
+  async (t) => {
+    const portReservation = createServer().listen(0, "127.0.0.1");
+    await once(portReservation, "listening");
+    const { port } = portReservation.address();
+    await new Promise((resolve, reject) =>
+      portReservation.close((error) => (error ? reject(error) : resolve())),
+    );
+    const child = spawn(process.execPath, ["dist/delivery-worker.js"], {
+      env: {
+        NODE_ENV: "development",
+        BULKMAILER_DELIVERY_ENVIRONMENT: "development",
+        BULKMAILER_REDIS_TUNNEL_PORT: String(port),
+        BULKMAILER_REDIS_PASSWORD: "x".repeat(43),
+        BULKMAILER_DELIVERY_INTERNAL_SECRET: "s".repeat(43),
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    t.after(() => child.kill("SIGKILL"));
+    const exited = once(child, "exit");
+    const [error] = await once(child.stderr, "data");
+    assert.match(String(error), /Delivery worker Redis error/);
+    child.kill("SIGTERM");
+    child.kill("SIGINT");
+    const [code, signal] = await exited;
+    assert.equal(signal, null);
+    assert.ok(code === 0 || code === 1);
+  },
+);
 
 test("worker accepts development Redis settings and bounds concurrency", () => {
   const env = {
