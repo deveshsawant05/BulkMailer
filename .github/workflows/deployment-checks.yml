@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Validate workflows and shell syntax
         run: |
           docker run --rm -v "$PWD:/repo:ro" -w /repo \
@@ -38,7 +39,13 @@ jobs:
           sudo install -D -m 0644 /dev/null /etc/bulkmailer/backend.env
           docker compose -f infra/deploy/compose.yaml --profile delivery config --no-env-resolution --quiet
       - name: Build independent images
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           for app in backend worker; do
+            if [[ "$GITHUB_EVENT_NAME" == push ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+              git diff --quiet "$BEFORE" "$GITHUB_SHA" -- infra/ "$app/Dockerfile" "$app/.dockerignore"; then
+              continue
+            fi
             docker build --platform linux/amd64 --tag "bulkmailer-$app:ci" "$app"
           done

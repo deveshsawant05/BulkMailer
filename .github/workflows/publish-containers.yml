@@ -2,6 +2,12 @@ name: Publish approved container images
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Application images to publish
+        type: choice
+        options: [both, backend, worker]
+        default: both
 
 permissions:
   contents: read
@@ -24,13 +30,16 @@ jobs:
       AWS_ROLE_ARN: ${{ vars.BULKMAILER_ECR_PUBLISH_ROLE }}
       AWS_ROLE_SESSION_NAME: bulkmailer-ecr-${{ github.run_id }}
       REGISTRY: ${{ vars.BULKMAILER_ECR_REGISTRY }}
+      PUBLISH_TARGET: ${{ inputs.target }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: Build independent images
         run: |
+          case "$PUBLISH_TARGET" in both|backend|worker) ;; *) exit 2 ;; esac
           for app in backend worker; do
+            [[ "$PUBLISH_TARGET" == both || "$PUBLISH_TARGET" == "$app" ]] || continue
             docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --tag "bulkmailer-$app:$GITHUB_SHA" "$app"
           done
@@ -52,6 +61,7 @@ jobs:
           export AWS_WEB_IDENTITY_TOKEN_FILE="$token_file"
           aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
           for app in backend worker; do
+            [[ "$PUBLISH_TARGET" == both || "$PUBLISH_TARGET" == "$app" ]] || continue
             repository="bulkmailer-$app"
             reference="$REGISTRY/$repository:$GITHUB_SHA"
             mutability=$(aws ecr describe-repositories --repository-names "$repository" \

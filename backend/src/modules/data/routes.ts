@@ -43,7 +43,10 @@ const campaignInput = z.strictObject({
   body_template: text.optional(),
   recipients: z.array(z.string().trim().min(1).max(320)).max(10000).optional(),
 });
-const campaignCreate = campaignInput.extend({ recipient_sources: sourcesSchema.optional() });
+const campaignCreate = campaignInput.extend({
+  recipient_sources: sourcesSchema.optional(),
+  draft_request_id: z.uuidv4().optional(),
+});
 const campaignColumns =
   "id, user_id, template_id, gmail_connection_id, name, description, subject_template, body_template, source_template_name, variable_definitions, preparation_step, settings_revision, sender_display_name, status, recipient_count, sent_count, failed_count, scheduled_at, started_at, finished_at, created_at, updated_at";
 const campaignRead = `select ${campaignColumns
@@ -293,6 +296,17 @@ export function dataRoutes(
     parsePayload,
     route(async (query, owner, request) => {
       const input = checked(campaignCreate, request.body);
+      const requestId = input.draft_request_id?.toLowerCase();
+      if (requestId) {
+        await query("select pg_advisory_xact_lock(hashtextextended($1,13))", [
+          owner + ":" + requestId,
+        ]);
+        const { rows } = await query(
+          `select ${campaignColumns} from public.campaigns where user_id=$1 and draft_request_id=$2`,
+          [owner, requestId],
+        );
+        if (rows.length) return rows[0];
+      }
       if (input.recipient_sources) await lockContacts(query, owner);
       const selected = input.recipient_sources
         ? await selectContactSources(query, owner, input.recipient_sources)
@@ -323,24 +337,25 @@ export function dataRoutes(
         ],
       );
       const saved = first(rows);
+      const campaignId = z.object({ id: uuid }).parse(saved).id;
+      if (requestId)
+        await query("update public.campaigns set draft_request_id=$3 where id=$1 and user_id=$2", [
+          campaignId,
+          owner,
+          requestId,
+        ]);
       if (selected.length)
         await query(
           `update public.campaign_recipients r set variables=input.data
         from jsonb_to_recordset($2::jsonb) as input(email text,data jsonb)
         where r.campaign_id=$1 and r.recipient_email=input.email`,
           [
-            z.object({ id: uuid }).parse(saved).id,
+            campaignId,
             JSON.stringify(selected.map(({ email, values }) => ({ email, data: values }))),
           ],
         );
       return source && input.template_id
-        ? saveSnapshot(
-            query,
-            owner,
-            z.object({ id: uuid }).parse(saved).id,
-            input.template_id,
-            source,
-          )
+        ? saveSnapshot(query, owner, campaignId, input.template_id, source)
         : saved;
     }),
   );

@@ -14,6 +14,7 @@ type CampaignInput = {
   status?: string;
   recipients?: string;
   recipient_sources?: { contacts: string[]; lists: string[] };
+  draft_request_id?: string;
 };
 
 export async function getGmailConnections() {
@@ -65,6 +66,7 @@ export async function createCampaign(input: CampaignInput) {
       body_template: input.template_id ? undefined : input.body_template,
       recipients: parseRecipients(input.recipients),
       recipient_sources: input.recipient_sources,
+      draft_request_id: input.draft_request_id,
     });
     revalidatePath("/campaigns");
     revalidatePath("/dashboard");
@@ -78,6 +80,7 @@ export async function createCampaign(input: CampaignInput) {
 }
 
 export async function createCampaignFromForm(
+  draftRequestId: string,
   sources: CampaignInput["recipient_sources"],
   _state: { error: string },
   form: FormData,
@@ -90,6 +93,7 @@ export async function createCampaignFromForm(
     gmail_connection_id: String(form.get("gmail_connection_id") ?? ""),
     recipients,
     recipient_sources: sources,
+    draft_request_id: draftRequestId,
   });
   if (!result.success || !result.data)
     return { error: result.error ?? "Failed to create campaign." };

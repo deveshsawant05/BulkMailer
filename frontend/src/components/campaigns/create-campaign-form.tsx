@@ -11,18 +11,20 @@ import { createCampaignFromForm } from "@/app/actions/campaigns";
 export function CreateCampaignForm({
   templates,
   gmailConnections,
+  draftRequestId,
   sources,
   initialTemplate,
   mobileNavigation,
 }: {
   templates: { id: string; name: string; subject_template: string }[];
   gmailConnections: { id: string; gmail_email: string }[];
+  draftRequestId: string;
   sources?: { contacts: string[]; lists: string[] };
   initialTemplate?: string;
   mobileNavigation: ReactNode;
 }) {
   const [{ error }, formAction, isSaving] = useActionState(
-    createCampaignFromForm.bind(null, sources),
+    createCampaignFromForm.bind(null, draftRequestId, sources),
     { error: "" },
   );
   const [name, setName] = useState("");

@@ -127,12 +127,39 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
     /not found/i,
   );
 
-  const draft = await call("campaign", "campaigns", "POST", {
+  const draftInput = {
     ...input,
     template_id: template.id,
     gmail_connection_id: sender.id,
     recipients: ["first@example.test"],
+    draft_request_id: randomUUID(),
+  };
+  const draft = await call("campaign", "campaigns", "POST", draftInput);
+  const retried = await call("campaign", "campaigns", "POST", {
+    ...draftInput,
+    draft_request_id: draftInput.draft_request_id.toUpperCase(),
+    name: "Do not overwrite the draft",
+    recipients: ["changed@example.test"],
   });
+  assert.equal(retried.id, draft.id);
+  assert.equal(retried.name, draft.name);
+  assert.equal(retried.recipient_count, 1);
+  assert.equal((await call("campaigns", "campaigns")).length, 1);
+  const otherDraft = await secondary.businessRequest(
+    secondary.persistenceResult.campaign,
+    "campaigns",
+    "POST",
+    {
+      name: "Second owner's draft",
+      draft_request_id: draftInput.draft_request_id,
+    },
+  );
+  assert.notEqual(otherDraft.id, draft.id);
+  await secondary.businessRequest(
+    secondary.persistenceResult.empty,
+    `campaigns/${otherDraft.id}`,
+    "DELETE",
+  );
   const changed = await call("campaign", `campaigns/${draft.id}`, "PUT", {
     ...input,
     template_id: template.id,
@@ -152,6 +179,20 @@ test("Next transport and Express SQL preserve existing data paths and isolate ac
     create trigger reject_fixture_recipient before insert on public.campaign_recipients
       for each row execute function public.reject_fixture_recipient();
   `);
+  const failedCreate = {
+    name: "Retry after rollback",
+    recipients: ["reject@example.test"],
+    draft_request_id: randomUUID(),
+  };
+  await assert.rejects(
+    call("campaign", "campaigns", "POST", failedCreate),
+    /temporarily unavailable/i,
+  );
+  const recovered = await call("campaign", "campaigns", "POST", {
+    ...failedCreate,
+    recipients: ["allowed@example.test"],
+  });
+  await call("empty", `campaigns/${recovered.id}`, "DELETE");
   await assert.rejects(
     call("campaign", `campaigns/${draft.id}`, "PUT", {
       ...input,

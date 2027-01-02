@@ -37,6 +37,7 @@ let fake;
 let origin;
 let calls;
 let draft;
+let disconnectDraftResponse = false;
 let savedTemplate;
 let previewFixture;
 let templateWrites = [];
@@ -481,6 +482,10 @@ test.beforeAll(async () => {
           let body = "";
           for await (const chunk of req) body += chunk;
           draft = JSON.parse(body);
+          if (disconnectDraftResponse) {
+            disconnectDraftResponse = false;
+            return res.destroy();
+          }
           data = {
             ...draft,
             subject_template: template.subject_template,
@@ -670,7 +675,39 @@ test.describe("campaign creation without JavaScript", () => {
     await page.getByRole("button", { name: "Save as Draft" }).click();
     await expect(page).toHaveURL(origin + "/campaigns/" + senderId, { timeout: 12_000 });
     expect(draft.name).toBe("Native draft");
+    expect(draft.draft_request_id).toMatch(/^[0-9a-f-]{36}$/);
   });
+});
+
+test("draft retry after a lost save response keeps its request ID after reload", async ({
+  page,
+  context,
+}) => {
+  await signIn(context);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto(origin + "/campaigns/create");
+  const name = page.getByLabel("Name", { exact: false });
+  const submit = page.getByRole("button", { name: "Save as Draft" });
+  const formUrl = page.url();
+  const requestId = new URL(formUrl).searchParams.get("draftRequest");
+  expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
+  await name.fill("Interrupted draft");
+  disconnectDraftResponse = true;
+  try {
+    await submit.click();
+    await expect.poll(() => draft?.draft_request_id).toBe(requestId);
+    await expect(
+      page.getByText("Application data is temporarily unavailable.", { exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(formUrl);
+    await name.fill("Interrupted draft");
+    await submit.click();
+    await expect(page).toHaveURL(origin + "/campaigns/" + senderId);
+    expect(draft.draft_request_id).toBe(requestId);
+  } finally {
+    disconnectDraftResponse = false;
+  }
 });
 
 test("personal templates prefill campaign creation and duplicate opens the copy", async ({

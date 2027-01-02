@@ -261,7 +261,7 @@ paths:
         "400": { description: Invalid archive filter. }
     post:
       security: [{ SupabaseBearer: [] }]
-      description: A name is sufficient to create a draft. If legacy custom content is supplied, both subject and body are required. Express resolves any recipient_sources in the draft transaction.
+      description: A name is sufficient to create a draft. If legacy custom content is supplied, both subject and body are required. Express resolves any recipient_sources in the draft transaction. Reusing a draft_request_id returns the campaign created by the first successful request from that owner.
       requestBody:
         required: true
         content:
@@ -279,8 +279,17 @@ paths:
                 body_template: { type: string }
                 recipients: { type: array, items: { type: string }, maxItems: 10000 }
                 recipient_sources: { $ref: "#/components/schemas/ContactSources" }
+                draft_request_id:
+                  {
+                    type: string,
+                    format: uuid,
+                    description: Optional version 4 UUID identifying one create request.,
+                  }
       responses:
-        "200": { description: Atomically created draft and recipient snapshots in data. }
+        "200":
+          {
+            description: Atomically created draft and recipient snapshots or the campaign saved by an earlier request.,
+          }
   /api/v1/campaigns/{id}/duplicate:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
