@@ -41,6 +41,19 @@ test(
     }
     await pool.query("insert into auth.users (id) values ($1), ($2)", [owner, other]);
     await pool.query("grant bulkmailer_app to postgres");
+    const maintenanceQuery = async (sql, values) => {
+      const client = await pool.connect();
+      try {
+        await client.query("set role bulkmailer_image_maintenance");
+        return await client.query(sql, values);
+      } finally {
+        client.release(true);
+      }
+    };
+    await assert.rejects(maintenanceQuery("select id from public.image_assets"), { code: "42501" });
+    await assert.rejects(maintenanceQuery("select * from public.claim_expired_attachment()"), {
+      code: "42501",
+    });
 
     let failReady = false;
     const database = {
@@ -123,20 +136,23 @@ test(
       "insert into public.image_assets (id,user_id,extension,size_bytes) values (gen_random_uuid(),$1,'png',$2)",
       [other, size],
     );
-    assert.equal((await pool.query("select * from public.claim_expired_image()")).rowCount, 0);
+    assert.equal(
+      (await maintenanceQuery("select * from public.claim_expired_image()")).rowCount,
+      0,
+    );
     await pool.query(
       "update public.image_assets set unreferenced_at=now()-interval '8 days' where state='pending'",
     );
     const claim = async () =>
-      (await pool.query("select * from public.claim_expired_image()")).rows[0];
+      (await maintenanceQuery("select * from public.claim_expired_image()")).rows[0];
     for (let index = 0; index < 3; index++) {
       const asset = await claim();
       assert.ok(asset);
       // No finish after a failed deletion. It must be possible to claim the same key again.
       assert.deepEqual(await claim(), asset);
       objects.delete(`images/${asset.id}.${asset.extension}`);
-      await pool.query("select public.finish_expired_image($1)", [asset.id]);
-      await pool.query("select public.finish_expired_image($1)", [asset.id]);
+      await maintenanceQuery("select public.finish_expired_image($1)", [asset.id]);
+      await maintenanceQuery("select public.finish_expired_image($1)", [asset.id]);
     }
     assert.equal(await claim(), undefined);
     assert.equal(objects.size, 4);
@@ -180,6 +196,6 @@ test(
     const claimed = await claim();
     assert.equal(claimed.id, ready);
     await assert.rejects(reference(pool), /Image is unavailable/);
-    await pool.query("select public.finish_expired_image($1)", [ready]);
+    await maintenanceQuery("select public.finish_expired_image($1)", [ready]);
   },
 );

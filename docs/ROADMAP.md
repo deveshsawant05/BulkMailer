@@ -55,3 +55,5 @@ Node 24.24.0 Alpine 3.25 is the replacement runtime candidate. Both local image 
 The Alpine images for `358d0d0` are published, scanned, and running on the existing Sydney instance with the separate synthetic-only worker. Trusted API ingress and the protected Hobby frontend are active. EC2 rollback, reboot and Redis AOF rewrite passed. Restricted workflow acceptance and public-release gates remain open. [Hosted evidence](phases/phase-12-progress.md#hosted-aws-and-protected-frontend-acceptance)
 
 Phase 12 remains open after the hosted image and attachment transfers. Complete the remaining restricted workflow and maintenance checks before closing the phase. Public commercial release and apex or www activation remain separately gated.
+
+The managed image save correction and restricted image cleanup migration are implemented locally. Protected deployment and scheduled maintenance acceptance still gate Phase 12 closure. [Correction evidence](phases/phase-12-progress.md#template-save-and-maintenance-corrections)

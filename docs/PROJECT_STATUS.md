@@ -66,3 +66,5 @@ Node 24.24.0 Alpine 3.25 is the replacement runtime candidate. Both local image 
 The Alpine images for `358d0d0` are published, scanned, and running on the existing Sydney instance with the separate synthetic-only worker. Trusted API ingress and the protected Hobby frontend are active. EC2 rollback, reboot and Redis AOF rewrite passed. Restricted workflow acceptance and public-release gates remain open. [Hosted evidence](phases/phase-12-progress.md#hosted-aws-and-protected-frontend-acceptance)
 
 Restricted hosted transfers passed for the 10,000,000-byte attachment and the normalized 5 MiB image fixture. The hosted one-recipient campaign finished with one simulated acceptance. Image quota accounting, the template save defect, and the remaining hosted checks keep Phase 12 open.
+
+The image save failure was reproduced and corrected locally. The dedicated image cleanup capability is implemented in `20261229001202`. Hosted persistence, scheduled cleanup and the remaining restricted acceptance checks are pending. [Correction evidence](phases/phase-12-progress.md#template-save-and-maintenance-corrections)

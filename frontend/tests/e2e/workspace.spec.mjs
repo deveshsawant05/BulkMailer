@@ -904,8 +904,24 @@ test("template editor saves current content and reopens the saved template at bo
   await page.getByRole("button", { name: "Save now" }).click();
   await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
   expect(templateWrites.at(-1).body_template).toContain("Changed draft");
+  const imageUrl = "https://fixture.cloudfront.net/images/7a1f9711-a002-4bbb-8d91-49e59ba035af.png";
+  await page.getByLabel("HTTPS image URL").fill(imageUrl);
+  await page.getByRole("button", { name: "Insert image", exact: true }).click();
+  await expect(body.locator("img")).toHaveAttribute("src", imageUrl);
+  await page.getByRole("button", { name: "Save now" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect
+    .poll(() => templateWrites.at(-1).editor_content.content)
+    .toContainEqual(
+      expect.objectContaining({ type: "image", attrs: expect.objectContaining({ src: imageUrl }) }),
+    );
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Email body" })).toHaveText("Changed draft");
+  await expect(page.getByRole("textbox", { name: "Email body" }).locator("img")).toHaveAttribute(
+    "src",
+    imageUrl,
+  );
   await page.screenshot({ path: ".test-work/phase-6/editor-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Preview", exact: true }).click();

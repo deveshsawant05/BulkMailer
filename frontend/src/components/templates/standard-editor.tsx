@@ -129,7 +129,11 @@ export function StandardEditor({
   useEffect(() => {
     if (!editor) return;
     ready({
-      capture: async () => ({ design: editor.getJSON(), html: editor.getHTML() }),
+      capture: async () => ({
+        // ProseMirror attributes have null prototypes, which Server Actions cannot serialize.
+        design: JSON.parse(JSON.stringify(editor.getJSON())) as JSONContent,
+        html: editor.getHTML(),
+      }),
       insertText: (content) => {
         editor.chain().focus().insertContent({ type: "text", text: content }).run();
       },
