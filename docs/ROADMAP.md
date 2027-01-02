@@ -57,3 +57,7 @@ The Alpine images for `358d0d0` are published, scanned, and running on the exist
 Phase 12 remains open after the hosted image and attachment transfers. Complete the remaining restricted workflow and maintenance checks before closing the phase. Public commercial release and apex or www activation remain separately gated.
 
 The managed image save correction passed on the protected frontend deployment. The restricted image cleanup migration passed locally. Hosted cleanup credentials, scheduled maintenance, and remaining hosted workflows still gate Phase 12 closure. [Correction evidence](phases/phase-12-progress.md#template-save-and-maintenance-corrections)
+
+The maintenance migration and both cleanup timers are active in hosted development. Durable synthetic attempt and quota evidence is recorded for the two existing campaigns. Complete the remaining workflow and rollback checks before closing Phase 12. [Recheck evidence](phases/phase-12-progress.md#phase-12-acceptance-recheck)
+
+The hosted maintenance and admission checks are complete. Draft retry recovery and compatibility of the accepted rollback image passed on disposable PostgreSQL. Restricted Phase 12 acceptance remains open pending the corrected protected release, the owner-authenticated acceptance checks and hosted application rollback. Public commercial hosting, live delivery, public registration and apex or www activation retain their separate release gates. [Closure evidence](phases/phase-12-progress.md#definitive-closure-recheck)

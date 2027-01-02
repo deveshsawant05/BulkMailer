@@ -1,6 +1,6 @@
 # Project status
 
-BulkMailer is a pre-release app for preparing personalized email campaigns. The application remains offline and delivery is paused.
+BulkMailer is a pre-release app for preparing personalized email campaigns. Hosted access is owner-only and hosted delivery is synthetic. Public release remains closed.
 
 | Area | Status |
 | --- | --- |
@@ -68,3 +68,7 @@ The Alpine images for `358d0d0` are published, scanned, and running on the exist
 Restricted hosted transfers passed for the 10,000,000-byte attachment and the normalized 5 MiB image fixture. The hosted one-recipient campaign finished with one simulated acceptance. Image quota accounting, the template save defect, and the remaining hosted checks keep Phase 12 open.
 
 The protected frontend at `09ed57e` saves and reloads the existing synthetic image into the standard editor. Hosted asset accounting and the independent campaign snapshot passed. The image cleanup capability is ready in `20261229001202`. Dedicated hosted credentials, scheduled cleanup and the remaining acceptance checks keep Phase 12 open. [Correction evidence](phases/phase-12-progress.md#template-save-and-maintenance-corrections)
+
+The direct hosted recheck confirms the image cleanup migration, two restricted maintenance logins and timer-triggered runs for both cleanup services. Both synthetic campaign attempts and final aggregates passed inspection. The remaining hosted workflow, recovery and automation checks keep Phase 12 open. [Recheck evidence](phases/phase-12-progress.md#phase-12-acceptance-recheck)
+
+Hosted cleanup behavior and admission recovery passed. The draft retry correction `8872c58` passed local verification and is waiting for backend image publication approval. The protected app remains on frontend `09ed57e` and EC2 backend and worker `358d0d0`. Phase 12 remains open for protected workflow acceptance, fresh Gmail reconnect and the hosted application-version rollback check. [Closure evidence](phases/phase-12-progress.md#definitive-closure-recheck)

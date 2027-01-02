@@ -65,3 +65,13 @@ The existing synthetic template contains an inserted CloudFront image in the edi
 ## Phase 12 correction handoff
 
 Protected Vercel is Ready on `09ed57e`. The existing managed image saved, reopened, rendered after preview opt-in, and has its own reference in the synthetic mobile draft. Its ready asset row accounts for 137 bytes. EC2 runs `358d0d0`. Migration `20261229001202` adds the image cleanup capability and passed locally. Apply it through the private procedure and provision the two dedicated logins before enabling the timers. The mobile draft and its 37-byte attachment can be reused for the cloud-independence check. The Gmail callback preserved the existing connection and rejected missing state. Resume the open grant, campaign, OAuth, mobile, maintenance and rollback checks in the verification report. [Correction evidence](phases/phase-12-progress.md#template-save-and-maintenance-corrections)
+
+## Phase 12 acceptance recheck
+
+The original Windows DPAPI credential works over verified direct TLS. Migration `20261229001202`, both dedicated cleanup logins and both timers are already active. The previously retained mobile draft has since completed and was archived. Its 37-byte attachment and the original 10 MB fixture are represented in deployed synthetic acceptance records. Reuse those records. The open workflow, maintenance fixture, timeout and rollback checks are listed in the [recheck evidence](phases/phase-12-progress.md#phase-12-acceptance-recheck).
+
+## Phase 12 closure handoff
+
+The hosted maintenance fixture denial was reproduced at the administrator's `SET ROLE` boundary. Actual restricted cleanup sessions passed their behavioral tests. Deployed Express returned the expected admission 503 and recovered. The draft retry correction is `8872c58` and the backend-only publish is awaiting GitHub environment review. Vercel remains on protected `09ed57e` and both EC2 apps on `358d0d0`. After the registry review, follow the rollout order and reuse the current worker digest. The additive migration, corrected backend and corrected protected frontend have yet to be deployed.
+
+The remaining hosted checks need the protected owner session, one fresh Gmail consent flow and the compatible application rollback rehearsal. Reuse existing delivery records and attachments, and use only the minimum additional synthetic work required to observe delivery while local apps are stopped. Preserve the current deployments for rollback. [Open checks and evidence](phases/phase-12-progress.md#definitive-closure-recheck) · [Rollout and rollback](DEPLOYMENT.md#draft-retry-rollout-and-application-rollback) · [Pending environment review](https://github.com/deveshsawant05/BulkMailer/actions/runs/53319869429)
