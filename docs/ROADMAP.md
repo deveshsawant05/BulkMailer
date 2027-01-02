@@ -56,4 +56,4 @@ The Alpine images for `358d0d0` are published, scanned, and running on the exist
 
 Phase 12 remains open after the hosted image and attachment transfers. Complete the remaining restricted workflow and maintenance checks before closing the phase. Public commercial release and apex or www activation remain separately gated.
 
-The managed image save correction and restricted image cleanup migration are implemented locally. Protected deployment and scheduled maintenance acceptance still gate Phase 12 closure. [Correction evidence](phases/phase-12-progress.md#template-save-and-maintenance-corrections)
+The managed image save correction passed on the protected frontend deployment. The restricted image cleanup migration passed locally. Hosted cleanup credentials, scheduled maintenance, and remaining hosted workflows still gate Phase 12 closure. [Correction evidence](phases/phase-12-progress.md#template-save-and-maintenance-corrections)

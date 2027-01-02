@@ -67,4 +67,4 @@ The Alpine images for `358d0d0` are published, scanned, and running on the exist
 
 Restricted hosted transfers passed for the 10,000,000-byte attachment and the normalized 5 MiB image fixture. The hosted one-recipient campaign finished with one simulated acceptance. Image quota accounting, the template save defect, and the remaining hosted checks keep Phase 12 open.
 
-The image save failure was reproduced and corrected locally. The dedicated image cleanup capability is implemented in `20261229001202`. Hosted persistence, scheduled cleanup and the remaining restricted acceptance checks are pending. [Correction evidence](phases/phase-12-progress.md#template-save-and-maintenance-corrections)
+The protected frontend at `09ed57e` saves and reloads the existing synthetic image into the standard editor. Hosted asset accounting and the independent campaign snapshot passed. The image cleanup capability is ready in `20261229001202`. Dedicated hosted credentials, scheduled cleanup and the remaining acceptance checks keep Phase 12 open. [Correction evidence](phases/phase-12-progress.md#template-save-and-maintenance-corrections)
