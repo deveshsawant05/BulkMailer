@@ -1,0 +1,10 @@
+[Unit]
+Description=Sync the BulkMailer API certificate from Caddy to private Nginx
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/bash /opt/bulkmailer/sync-api-tls.sh
+TimeoutStartSec=3min

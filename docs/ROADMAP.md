@@ -51,3 +51,7 @@ The next rollout checkpoint is the encrypted Supabase recovery export and verifi
 ## Phase 12 Trixie evaluation
 
 Node 24.24.0 Alpine 3.25 is the replacement runtime candidate. Both local image scans found zero critical or high findings, and the worker passed bounded shutdown checks. Verify the final immutable ECR digests before activation. The API remains in maintenance, and the Vercel Hobby project has the approved API origin saved. [Alpine and shutdown evidence](phases/phase-12-progress.md#alpine-runtime-and-worker-shutdown)
+
+The Alpine images for `358d0d0` are published, scanned, and running on the existing Sydney instance with the separate synthetic-only worker. Trusted API ingress and the protected Hobby frontend are active. EC2 rollback, reboot and Redis AOF rewrite passed. Restricted workflow acceptance and public-release gates remain open. [Hosted evidence](phases/phase-12-progress.md#hosted-aws-and-protected-frontend-acceptance)
+
+Phase 12 remains open after the hosted image and attachment transfers. Complete the remaining restricted workflow and maintenance checks before closing the phase. Public commercial release and apex or www activation remain separately gated.

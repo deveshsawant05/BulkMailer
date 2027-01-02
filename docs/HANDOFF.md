@@ -57,3 +57,7 @@ GitHub approved publisher run `53151713281`, and ECR and local inspection verifi
 ## Phase 12 Trixie evaluation
 
 Node 24.24.0 Alpine 3.25 is the replacement runtime candidate. Both local image scans found zero critical or high findings, and the worker passed bounded shutdown checks. Verify the final immutable ECR digests before activation. The API remains in maintenance, and the Vercel Hobby project has the approved API origin saved. [Alpine and shutdown evidence](phases/phase-12-progress.md#alpine-runtime-and-worker-shutdown)
+
+The Alpine images for `358d0d0` are published, scanned, and running on the existing Sydney instance with the separate synthetic-only worker. Trusted API ingress and the protected Hobby frontend are active. EC2 rollback, reboot and Redis AOF rewrite passed. Restricted workflow acceptance and public-release gates remain open. [Hosted evidence](phases/phase-12-progress.md#hosted-aws-and-protected-frontend-acceptance)
+
+The existing synthetic template contains an inserted CloudFront image in the editor. The exact 5 MiB fixture and the hosted normalized result were matched byte for byte after normalization. A manual save reproduced the validation error. Resume from the existing fixture and retain the open grant, campaign, OAuth, mobile and scheduled cleanup checks in the hosted evidence.
